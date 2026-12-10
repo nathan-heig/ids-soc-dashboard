@@ -1,0 +1,39 @@
+[build-system]
+requires = ["setuptools>=75"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "ids-soc-dashboard"
+version = "0.1.0"
+description = "SOC console of the network intrusion detector: replay, drift monitoring, alerts and labels"
+requires-python = ">=3.12"
+dependencies = [
+    "streamlit==1.68.0",
+    "altair==6.4.0",
+    "httpx==0.29.0",
+    "pandas==3.1.2",
+    "numpy==2.5.5",
+    "pyarrow==26.0.1",
+    "fsspec==2026.9.0",
+]
+
+[project.optional-dependencies]
+# Feedback exported to a Google Cloud Storage bucket (gs://...)
+gcs = ["gcsfs==2026.10.1"]
+dev = ["pytest==9.2.0", "ruff==0.15.3"]
+
+[project.scripts]
+soc = "soc.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+
+[tool.ruff]
+line-length = 100
+src = ["src"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]

@@ -1,0 +1,23 @@
+# Python
+.venv/
+__pycache__/
+*.py[cod]
+*.egg-info/
+build/
+dist/
+.pytest_cache/
+.ruff_cache/
+
+# Traffic, replay state and exported feedback (local runs)
+data/
+
+# Local settings and secrets
+.env
+.streamlit/secrets.toml
+*.json.key
+gha-creds-*.json
+
+# Editors, OS
+.vscode/
+.idea/
+.DS_Store
