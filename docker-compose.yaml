@@ -1,0 +1,19 @@
+# Local stack: the IDS API (image of mlops-project-2026) and the SOC console.
+#   docker compose up --build   then open http://localhost:8501
+# The traffic file must be in ./data (soc traffic --source ...).
+services:
+  api:
+    image: ${IDS_API_IMAGE:-network_intrusion_service:latest}
+    ports:
+      - "3000:3000"
+
+  dashboard:
+    build: .
+    depends_on:
+      - api
+    environment:
+      IDS_API_URL: http://api:3000
+    ports:
+      - "8501:8501"
+    volumes:
+      - ./data:/app/data
