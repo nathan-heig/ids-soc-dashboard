@@ -254,3 +254,28 @@ flowchart TD
 The diagram represents the proposed integrated architecture.
 Cloud Run candidate deployment and operational monitoring have been
 validated independently. Full SOC integration remains to be tested.
+
+
+### Reproduce the Cloud Monitoring Dashboard
+
+The dashboard configuration is version-controlled in
+[`monitoring/dashboard.json`](monitoring/dashboard.json).
+
+To recreate the dashboard in Google Cloud, run:
+
+```bash
+gcloud monitoring dashboards create \
+  --project=YOUR_PROJECT_ID \
+  --config-from-file=monitoring/dashboard.json
+```
+
+The dashboard requires the following log-based metrics:
+
+- `ml_predictions_total`
+- `ml_attacks_total`
+- `ml_prediction_latency`
+- `ml_missing_features`
+
+These metrics must already exist in the target Google Cloud project.
+The configuration reproduces the dashboard layout and metric queries,
+but does not recreate the metrics themselves.
