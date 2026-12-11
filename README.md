@@ -16,11 +16,34 @@ serves it (BentoML API). This one is the production side that uses it:
   the champion.
 
 ```
-  mlops-project-2026                         ids-soc-dashboard (this repo)
-  DVC pipeline -> champion -> BentoML API    replay ──── POST /predict ────► API
-                                             monitoring (PSI, attribution drift)
-                         API ◄── POST /explain ── alerts + SHAP, analyst decision
-  make retrain ◄──────── data/feedback/ ◄─── labelled days (export)
+  mlops-project-2026                          ids-soc-dashboard (this repo)
+
+  DVC pipeline
+       │
+  Champion model
+       │
+  BentoML API
+       │
+  GitHub Actions (CI/CD)
+       │
+  Docker / Artifact Registry
+       │
+  Google Cloud Run ◄──── POST /predict ───── Traffic replay
+       │                                          │
+       │                              Monitoring (PSI, attribution drift)
+       │                                          │
+       ├─────────────── POST /explain ◄──── Alerts + SHAP
+       │                                          │
+  Cloud Logging                            Analyst decisions
+       │                                          │
+  Cloud Monitoring                          Delayed labels
+       │                                          │
+  Prediction rate                                 │
+  Attack percentage                               │
+  Prediction latency                              │
+  Missing input features                          │
+                                                  │
+  make retrain ◄───── data/feedback/ ◄──── Labelled days
 ```
 
 The two repositories only share the HTTP API and the feedback folder. The console never loads the model.
@@ -95,3 +118,139 @@ pytest                 # the API is replaced by a fake one (httpx MockTransport)
 
 Work on a branch, open a pull request to `dev`, then from `dev` to `main`; CI runs lint, tests and the Docker build on
 every pull request.
+
+
+
+## Google Cloud Run Deployment and Monitoring
+
+An alternative cloud deployment has been implemented using Google Cloud Run
+in the ML repository (`mlops-project-2026`).
+
+The BentoML API is packaged as a Docker image, published to Google Artifact
+Registry and deployed to Google Cloud Run (`europe-west6`).
+
+### Automated CI/CD
+
+The existing GitHub Actions workflow has been extended with:
+
+- Automatic deployment of candidate model revisions.
+- Candidate deployment with 0% production traffic.
+- Health checks using the `/readyz` endpoint.
+- Automated benign and attack prediction tests.
+- Automatic generation of API test samples from DVC-tracked data.
+- Production promotion only after successful tests and only from the
+  `main` branch.
+
+The candidate deployment workflow was successfully tested on the
+`feature/cloud-deployment-monitoring` branch.
+
+### Cloud Monitoring
+
+Structured prediction logging has been integrated into the BentoML API.
+Prediction logs are collected by Google Cloud Logging and include:
+
+- Predicted class (Attack or Benign).
+- Attack and benign probabilities.
+- Prediction latency.
+- Model version and Cloud Run revision.
+- Number of missing input values.
+
+A custom Google Cloud Monitoring dashboard provides five operational
+monitoring indicators:
+
+| Metric | Description |
+|---|---|
+| Prediction rate | Number of predictions per second |
+| Predicted attack rate | Number of predicted attacks per second |
+| Predicted attack percentage | Percentage of flows classified as attacks |
+| Prediction latency | Average processing time in milliseconds |
+| Missing input features | Input data quality monitoring |
+
+### Deployment Validation
+
+The deployed candidate API was tested by replaying 100 network flows
+from the NF-UNSW-NB15-v3 test dataset.
+
+| Metric | Result |
+|---|---:|
+| Total requests | 100 |
+| Successful requests | 100 |
+| Errors | 0 |
+| Accuracy on replay samples | 100% |
+| Predicted attack percentage | 6% |
+
+### Monitoring Dashboard
+
+![Google Cloud ML Monitoring Dashboard](docs/cloud-monitoring-dashboard.png)
+
+### Connecting the SOC Console to Cloud Run
+
+The SOC console can be configured to target the deployed Cloud Run API
+using the existing environment variable:
+
+```bash
+export IDS_API_URL=https://ids-api-704937435550.europe-west6.run.app
+```
+
+Google Cloud Monitoring complements the SOC console:
+
+- **Google Cloud Monitoring:** API performance, prediction throughput,
+  attack percentage, latency and input data quality.
+- **SOC console:** PSI drift, SHAP attribution drift, security alerts,
+  analyst decisions and delayed labels.
+
+Full integration with the SOC console, including compatibility with the
+`/explain` endpoint, remains to be validated.
+
+
+
+## System Architecture
+
+```mermaid
+flowchart TD
+
+    subgraph ML["mlops-project-2026"]
+        A[DVC pipeline] --> B[Champion model]
+        B --> C[BentoML API]
+        C --> D[GitHub Actions CI/CD]
+        D --> E[Docker / Artifact Registry]
+        E --> F[Google Cloud Run]
+
+        R[Challenger retraining] --> A
+    end
+
+    subgraph CLOUD["Google Cloud Monitoring"]
+        F --> G[Structured prediction logs]
+        G --> H[Cloud Logging]
+        H --> I[Cloud Monitoring Dashboard]
+
+        I --> I1[Prediction rate]
+        I --> I2[Predicted attack rate]
+        I --> I3[Attack percentage]
+        I --> I4[Prediction latency]
+        I --> I5[Missing input features]
+    end
+
+    subgraph SOC["ids-soc-dashboard"]
+        J[Traffic replay]
+        K[PSI and attribution drift]
+        L[Alerts and SHAP explanations]
+        M[Analyst decisions]
+        N[Delayed labels]
+        O[Feedback export]
+
+        J --> K
+        K --> L
+        L --> M
+        M --> N
+        N --> O
+    end
+
+    J -->|POST /predict| F
+    L -.->|POST /explain| F
+    O -->|Labelled data| R
+```
+
+The diagram represents the proposed integrated architecture.
+Cloud Run candidate deployment and operational monitoring have been
+validated independently. Full SOC integration remains to be tested.
