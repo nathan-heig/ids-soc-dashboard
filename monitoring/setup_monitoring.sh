@@ -51,3 +51,30 @@ else
 fi
 
 echo "Monitoring setup completed successfully."
+
+# Set up Cloud Monitoring alert policies
+echo "Setting up alert policies..."
+
+EXISTING_POLICIES=$(gcloud monitoring policies list \
+    --project="$PROJECT_ID" \
+    --format="value(displayName)")
+
+for config in "$SCRIPT_DIR"/alerts/*.json; do
+
+    POLICY_NAME=$(python3 -c \
+        'import json, sys; print(json.load(open(sys.argv[1]))["displayName"])' \
+        "$config")
+
+    if grep -Fxq "$POLICY_NAME" <<< "$EXISTING_POLICIES"; then
+        echo "Alert already exists: $POLICY_NAME"
+    else
+        gcloud monitoring policies create \
+            --project="$PROJECT_ID" \
+            --policy-from-file="$config"
+
+        echo "Created alert: $POLICY_NAME"
+    fi
+
+done
+
+echo "All monitoring resources configured successfully."

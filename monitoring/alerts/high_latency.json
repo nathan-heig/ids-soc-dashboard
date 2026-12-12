@@ -1,0 +1,25 @@
+{
+  "displayName": "IDS - High Prediction Latency",
+  "combiner": "OR",
+  "enabled": true,
+  "conditions": [
+    {
+      "displayName": "IDS - High Prediction Latency",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/ml_prediction_latency\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"ids-api\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "60s",
+            "perSeriesAligner": "ALIGN_PERCENTILE_95"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 500,
+        "duration": "300s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}
