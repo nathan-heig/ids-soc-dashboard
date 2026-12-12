@@ -1,0 +1,98 @@
+name: Monitoring CI/CD
+
+on:
+  push:
+    paths:
+      - "monitoring/**"
+      - ".github/workflows/monitoring.yaml"
+  pull_request:
+    branches:
+      - main
+      - dev
+    paths:
+      - "monitoring/**"
+      - ".github/workflows/monitoring.yaml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Validate monitoring configurations
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install validation dependencies
+        run: python -m pip install pyyaml
+
+      - name: Validate Bash script
+        run: bash -n monitoring/setup_monitoring.sh
+
+      - name: Validate YAML and JSON files
+        run: |
+          python - <<'PY'
+          import json
+          import yaml
+          from pathlib import Path
+
+          for path in Path("monitoring").rglob("*.yaml"):
+              yaml.safe_load(path.read_text())
+              print("Valid YAML:", path)
+
+          for path in Path("monitoring").rglob("*.json"):
+              json.loads(path.read_text())
+              print("Valid JSON:", path)
+          PY
+
+  deploy:
+    name: Deploy monitoring to GCP
+    needs: validate
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+
+    concurrency:
+      group: ids-monitoring-production
+      cancel-in-progress: false
+
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Authenticate to Google Cloud
+        uses: google-github-actions/auth@v3
+        with:
+          project_id: mlops-arwa-fall2026
+          workload_identity_provider: projects/704937435550/locations/global/workloadIdentityPools/ids-monitoring-pool/providers/ids-github-provider
+          service_account: ids-monitoring-ci@mlops-arwa-fall2026.iam.gserviceaccount.com
+
+      - name: Set up Google Cloud CLI
+        uses: google-github-actions/setup-gcloud@v3
+
+      - name: Deploy monitoring resources
+        run: bash monitoring/setup_monitoring.sh mlops-arwa-fall2026
+
+      - name: Verify monitoring resources
+        run: |
+          gcloud logging metrics list \
+            --project=mlops-arwa-fall2026
+
+          gcloud monitoring dashboards list \
+            --project=mlops-arwa-fall2026 \
+            --format="table(displayName,name)"
+
+          gcloud monitoring policies list \
+            --project=mlops-arwa-fall2026 \
+            --format="table(displayName,enabled)"
