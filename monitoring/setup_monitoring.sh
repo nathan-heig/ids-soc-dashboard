@@ -26,3 +26,28 @@ for config in "$SCRIPT_DIR"/metrics/*.yaml; do
 done
 
 echo "Monitoring metrics setup completed."
+
+# Set up the Cloud Monitoring dashboard
+echo "Setting up monitoring dashboard..."
+
+DASHBOARD_CONFIG="$SCRIPT_DIR/dashboard.json"
+
+DASHBOARD_NAME=$(python3 -c \
+    'import json, sys; print(json.load(open(sys.argv[1]))["displayName"])' \
+    "$DASHBOARD_CONFIG")
+
+EXISTING_DASHBOARDS=$(gcloud monitoring dashboards list \
+    --project="$PROJECT_ID" \
+    --format="value(displayName)")
+
+if grep -Fxq "$DASHBOARD_NAME" <<< "$EXISTING_DASHBOARDS"; then
+    echo "Dashboard already exists: $DASHBOARD_NAME"
+else
+    gcloud monitoring dashboards create \
+        --project="$PROJECT_ID" \
+        --config-from-file="$DASHBOARD_CONFIG"
+
+    echo "Created dashboard: $DASHBOARD_NAME"
+fi
+
+echo "Monitoring setup completed successfully."

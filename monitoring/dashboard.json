@@ -1,6 +1,5 @@
 {
   "displayName": "Network Intrusion Detection - ML Monitoring.",
-  "etag": "1a35a794902490f19bd33a83400664bf",
   "mosaicLayout": {
     "columns": 48,
     "tiles": [
@@ -162,6 +161,5 @@
         "yPos": 32
       }
     ]
-  },
-  "name": "projects/704937435550/dashboards/96cb950f-ec9f-48f8-b66b-fd07e6bc5914"
+  }
 }
