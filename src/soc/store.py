@@ -1,8 +1,9 @@
 """State of the console, in SOC_STATE_DIR:
 
-    windows/<day>.parquet   replayed flows of a day, with the model
-                            features, the prediction of the API and
-                            the hidden ground truth (truth_*)
+    windows/<day>.parquet   flows received on a day, with the model
+                            features and the prediction of the API
+    labels/<day>.parquet    labels of a day, sent one day later
+                            (flow_id, label, family)
     soc.db (SQLite)         analyst decisions, labelled days and the
                             monitoring results of each window
 """
@@ -42,6 +43,8 @@ class Store:
         self.root = Path(state_dir)
         self.windows_dir = self.root / "windows"
         self.windows_dir.mkdir(parents=True, exist_ok=True)
+        self.labels_dir = self.root / "labels"
+        self.labels_dir.mkdir(parents=True, exist_ok=True)
         self.db = sqlite3.connect(self.root / "soc.db", check_same_thread=False)
         self.db.executescript(SCHEMA)
 
@@ -52,6 +55,13 @@ class Store:
 
     def window(self, day) -> pd.DataFrame:
         return pd.read_parquet(self.windows_dir / f"{day}.parquet")
+
+    def save_labels(self, day, labels: pd.DataFrame):
+        labels.to_parquet(self.labels_dir / f"{day}.parquet", index=False)
+
+    def labels(self, day):
+        path = self.labels_dir / f"{day}.parquet"
+        return pd.read_parquet(path) if path.exists() else None
 
     def days(self):
         """Replayed days, in order."""
@@ -107,7 +117,7 @@ class Store:
 
     def reset(self):
         """Forget everything (new replay)."""
-        for path in self.windows_dir.glob("*.parquet"):
+        for path in [*self.windows_dir.glob("*.parquet"), *self.labels_dir.glob("*.parquet")]:
             path.unlink()
         with self.db:
             for table in ("decisions", "labelled_days", "monitoring"):

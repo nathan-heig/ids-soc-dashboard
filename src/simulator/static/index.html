@@ -1,0 +1,168 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Network simulator</title>
+<style>
+:root { --bg: #111a29; --panel: #1a2639; --line: #2b3a52; --ink: #e8edf5; --muted: #93a1b7;
+        --blue: #4c9bff; --orange: #ff7d45; --green: #35c58f; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 22px 28px 50px; }
+header { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 26px; display: flex; gap: 10px; align-items: center; }
+.tag { font-size: 11px; letter-spacing: .06em; background: var(--orange); color: #fff; border-radius: 6px; padding: 2px 8px; font-weight: 700; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 780px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; background: var(--panel); }
+.pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.pill.down i { background: var(--orange); }
+.pill a { color: var(--blue); text-decoration: none; font-weight: 600; }
+.controls { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 20px 0 12px; }
+button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: var(--panel); color: var(--ink); border-radius: 9px; padding: 8px 16px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); }
+button:disabled { opacity: .4; cursor: default; }
+button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; min-width: 110px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 8px 12px; color: var(--muted); }
+.seg button.on { background: var(--ink); color: var(--bg); }
+.progress { margin: 4px 0 14px; height: 30px; }
+.bar { height: 8px; border-radius: 4px; background: var(--line); overflow: hidden; }
+.bar i { display: block; height: 100%; background: var(--blue); transition: width .3s; }
+.progress p { margin: 0 0 5px; color: var(--muted); font-size: 13.5px; }
+.days { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px 10px; min-height: 150px; display: flex; flex-direction: column; }
+.card .d { font-weight: 700; }
+.card .a { color: var(--orange); font-size: 12.5px; line-height: 1.3; min-height: 2.6em; margin-top: 2px; font-weight: 600; }
+.card .a.none { color: var(--muted); font-weight: 400; font-style: italic; }
+.card .p { color: var(--muted); font-size: 12px; }
+.card .st { margin-top: auto; font-size: 12.5px; color: var(--muted); }
+.card .st b { color: var(--green); font-weight: 600; }
+.card .lb { font-size: 12px; color: var(--muted); }
+.card .lb b { color: var(--green); }
+.card.sent { border-color: #35506f; }
+.card.now { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue); }
+.card.todo { opacity: .65; }
+.grid2 { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; margin-top: 18px; }
+.box { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.box h2 { margin: 0 0 8px; font-size: 15px; }
+.log { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 12.5px; color: var(--muted); min-height: 200px; white-space: pre-wrap; }
+.log div:first-child { color: var(--ink); }
+.flow { list-style: none; padding: 0; margin: 0; font-size: 14px; }
+.flow li { padding: 6px 0; border-top: 1px solid var(--line); }
+.flow li:first-child { border-top: 0; }
+.flow code { color: var(--blue); }
+@media (max-width: 800px) { .grid2 { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1>Network simulator <span class="tag">BEHIND THE SCENES</span></h1>
+      <p class="sub">Plays the network: sends each day of NF-CICIDS2018-v3 to the SOC console, as a network sensor would, then the labels of the day before. Only this page knows what the attacks really are.</p>
+    </div>
+    <span class="pill" id="console"><i></i><span>console…</span></span>
+  </header>
+
+  <div class="controls">
+    <button class="primary" id="play">▶ Play</button>
+    <button id="next">Next day →</button>
+    <button id="restart">↺ Restart</button>
+    <div class="seg" id="speed"><button data-s="slow">Slow</button><button data-s="normal">Normal</button><button data-s="fast">Fast</button></div>
+  </div>
+
+  <div class="progress"><p id="progress-text">&nbsp;</p><div class="bar"><i id="progress" style="width:0"></i></div></div>
+
+  <section class="days" id="days"></section>
+
+  <div class="grid2">
+    <div class="box"><h2>What was sent</h2><div class="log" id="log"></div></div>
+    <div class="box"><h2>What happens for each day</h2>
+      <ul class="flow">
+        <li>1. The flows of the day, without their labels: <code>POST /api/flows</code> (batches of 1,000)</li>
+        <li>2. The console forwards each batch to the IDS API (<code>/predict</code>)</li>
+        <li>3. End of the day: <code>POST /api/days/&lt;day&gt;/close</code>, the console checks for drift</li>
+        <li>4. The labels of the day before: <code>POST /api/labels</code>, so the console learns what it missed</li>
+      </ul>
+    </div>
+  </div>
+</main>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+const params = new URLSearchParams(location.search);
+let state = null;
+const short = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === 'class' ? e.className = v : e.setAttribute(k, v);
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+async function api(path, method = 'GET') {
+  const r = await fetch(path, { method });
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+
+function render() {
+  const pill = $('console');
+  pill.classList.toggle('down', !state.console_ok);
+  pill.lastElementChild.replaceChildren(state.console_ok ? 'SOC console up · ' : 'SOC console not reachable · ',
+    el('a', { href: state.console_url, target: '_blank', rel: 'noopener' }, 'open it ↗'));
+
+  const done = !state.next_day;
+  $('play').textContent = state.playing ? '❚❚ Pause' : '▶ Play';
+  $('play').disabled = (done || !state.console_ok) && !state.playing;
+  $('next').disabled = done || state.busy || !state.console_ok;
+  $('restart').disabled = state.busy && !state.playing;
+  for (const b of $('speed').children) b.classList.toggle('on', b.dataset.s === state.speed);
+
+  const c = state.current;
+  if (c) {
+    $('progress-text').textContent = `Sending ${short(c.day)}: ${c.sent.toLocaleString('en')} / ${c.total.toLocaleString('en')} flows`;
+    $('progress').style.width = `${100 * c.sent / Math.max(1, c.total)}%`;
+  } else {
+    $('progress-text').textContent = done ? 'Every day has been sent.' : state.playing ? `Next: ${short(state.next_day)}…` : `Ready: next day ${short(state.next_day)}`;
+    $('progress').style.width = done ? '100%' : '0';
+  }
+
+  $('days').replaceChildren(...state.days.map(d => {
+    const now = c && c.day === d.day;
+    const cls = 'card ' + (now ? 'now' : d.sent ? 'sent' : 'todo');
+    const status = now ? `sending ${Math.round(100 * c.sent / Math.max(1, c.total))} %`
+      : d.sent ? el('span', {}, el('b', {}, 'sent ✓'), d.flagged_pct != null ? ` · flagged ${Math.round(d.flagged_pct)} %` : '')
+      : 'waiting';
+    return el('div', { class: cls },
+      el('div', { class: 'd' }, short(d.day)),
+      el('div', { class: 'a' + (d.attacks.length ? '' : ' none') }, d.attacks.length ? d.attacks.join(', ') : 'no attack'),
+      el('div', { class: 'p' }, `${d.flows.toLocaleString('en')} flows · ${d.attack_pct.toFixed(1)} % attacks`),
+      el('div', { class: 'st' }, status),
+      el('div', { class: 'lb' }, d.labels_sent ? el('b', {}, 'labels sent ✓') : d.sent ? 'labels tomorrow' : ''));
+  }));
+  $('log').replaceChildren(...(state.log.length ? state.log : ['Nothing sent yet. Press ▶ Play.']).map(l => el('div', {}, l)));
+}
+
+async function refresh() {
+  try { state = await api('/api/state'); render(); } catch (e) { $('progress-text').textContent = e.message; }
+}
+async function act(path) { try { await api(path, 'POST'); } catch (e) { alertBox(e.message); } refresh(); }
+function alertBox(text) { $('progress-text').textContent = text; }
+
+$('play').onclick = () => act(state && state.playing ? '/api/pause' : '/api/play');
+$('next').onclick = () => act('/api/next');
+$('restart').onclick = () => act('/api/restart');
+for (const b of $('speed').children) b.onclick = () => act(`/api/speed/${b.dataset.s}`);
+
+setInterval(refresh, 700);
+refresh().then(async () => {
+  if (params.get('speed')) await act(`/api/speed/${params.get('speed')}`);
+  if (params.get('play') === '1' && state && state.next_day && !state.playing) await act('/api/play');
+});
+}
+</script>
+</body>
+</html>

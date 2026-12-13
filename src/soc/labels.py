@@ -1,6 +1,7 @@
-"""Delayed labels. The SOC labels each replayed day `label_delay_days`
-days later: the analyst decisions on alerts are kept, the other flows
-take their ground truth (the simulated analysts). Labelled days are
+"""Labels. The labels of a day reach the SOC one day later (POST
+/api/labels, sent by the simulator in the demo): they stand for the
+analysts and the investigations that find out what each flow was. The
+analyst decisions on alerts take precedence over them. Labelled days are
 exported for the retraining of the IDS (data/feedback/ of the ML
 repository)."""
 
@@ -10,16 +11,21 @@ import pandas as pd
 
 
 def day_labels(store, day):
-    """Label of each flow of a day: the analyst decision when there is
-    one (confirmed = attack, false_positive = benign), otherwise the
-    ground truth."""
+    """Window of a labelled day and the label of each of its flows: the
+    analyst decision when there is one (confirmed = attack,
+    false_positive = benign), otherwise the label received."""
     window = store.window(day)
-    labels = pd.Series(window["truth_label"].astype(int).to_numpy(), index=window["flow_id"])
+    received = store.labels(day).set_index("flow_id")
+    labels = window["flow_id"].map(received["label"]).fillna(0).astype(int)
+    families = window["flow_id"].map(received["family"]).fillna("Benign")
     decisions = store.decisions(day)
     if not decisions.empty:
         decided = decisions.set_index("flow_id")["status"].eq("confirmed").astype(int)
-        labels.update(decided)
-    return window, labels.to_numpy()
+        override = window["flow_id"].map(decided)
+        labels = override.fillna(labels).astype(int)
+        families = families.where(~((override == 1) & (families == "Benign")), "Unknown")
+        families = families.where(override != 0, "Benign")
+    return window, labels.to_numpy(), families.to_numpy()
 
 
 def mcc(y, pred):
@@ -42,20 +48,19 @@ def scores(y, pred):
     }
 
 
-def release_labels(store, delay_days):
-    """Label the days replayed at least delay_days days ago, and score
-    the predictions the API made on them. Returns the labelled days."""
-    days = store.days()
-    labelled = set(store.labelled_days())
-    released = []
-    for i, day in enumerate(days):
-        if day in labelled or i + delay_days >= len(days):
-            continue
-        window, y = day_labels(store, day)
-        store.save_monitoring(day, {"labels": scores(y, window["predicted_class"].to_numpy())})
-        store.mark_labelled(day)
-        released.append(day)
-    return released
+def label_day(store, day, labels: pd.DataFrame):
+    """Save the labels received for a day (flow_id, label, family) and
+    score the predictions the API made on it."""
+    labels = labels[["flow_id", "label", "family"]].copy()
+    labels["label"] = labels["label"].astype(int)
+    store.save_labels(day, labels)
+    window, y, families = day_labels(store, day)
+    result = scores(y, window["predicted_class"].to_numpy())
+    attacks = pd.Series(families[y == 1]).value_counts()
+    result["attacks"] = [str(f) for f in attacks.index[:2]]
+    store.save_monitoring(day, {"labels": result})
+    store.mark_labelled(day)
+    return result
 
 
 def export_feedback(store, features, uri):
@@ -66,11 +71,10 @@ def export_feedback(store, features, uri):
     fs, root = fsspec.core.url_to_fs(uri)
     fs.makedirs(root, exist_ok=True)
     for day in store.labelled_days():
-        window, y = day_labels(store, day)
+        window, y, families = day_labels(store, day)
         feedback = window[features].copy()
         feedback["Label"] = y
-        feedback["Attack"] = np.where(y == 1, window["truth_family"].where(
-            window["truth_label"] == 1, "Unknown"), "Benign")
+        feedback["Attack"] = families
         feedback["day"] = day
         path = f"{root.rstrip('/')}/{day}.parquet"
         with fs.open(path, "wb") as file:

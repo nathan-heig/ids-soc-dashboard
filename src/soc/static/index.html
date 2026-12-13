@@ -1,0 +1,396 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>IDS SOC console</title>
+<style>
+:root {
+  --navy: #16243a; --ink: #1d2733; --muted: #6b7686; --line: #e3e7ee; --soft: #f4f6f9;
+  --blue: #2a78d6; --blue-soft: #e8f1fc; --orange: #e5622b; --orange-soft: #fdeee6;
+  --green: #1b9e6e; --green-soft: #e6f5ef; --red: #c63d3d;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: #fff; color: var(--ink); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Ubuntu, sans-serif; }
+main { max-width: 1320px; margin: 0 auto; padding: 22px 28px 60px; }
+header { display: flex; align-items: flex-start; justify-content: space-between; gap: 24px; flex-wrap: wrap; }
+h1 { margin: 0; font-size: 26px; color: var(--navy); display: flex; align-items: center; gap: 10px; }
+.sub { color: var(--muted); margin: 4px 0 0; max-width: 760px; }
+.pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); border-radius: 999px; padding: 6px 14px; font-size: 13px; color: var(--navy); background: var(--soft); }
+.pill i { width: 9px; height: 9px; border-radius: 50%; background: var(--green); }
+.pill.down i { background: var(--red); }
+.pill code { color: var(--muted); }
+
+.controls { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 20px 0 14px; }
+button { font: inherit; font-size: 14px; border: 1px solid var(--line); background: #fff; color: var(--navy); border-radius: 9px; padding: 8px 16px; cursor: pointer; }
+button:hover:not(:disabled) { border-color: var(--blue); }
+button:disabled { opacity: .45; cursor: default; }
+button.primary { background: var(--blue); border-color: var(--blue); color: #fff; font-weight: 600; min-width: 108px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 9px; overflow: hidden; }
+.seg button { border: 0; border-radius: 0; padding: 8px 12px; color: var(--muted); }
+.seg button.on { background: var(--navy); color: #fff; }
+.status { color: var(--muted); font-size: 14px; display: flex; align-items: center; gap: 8px; }
+.spin { width: 14px; height: 14px; border: 2px solid var(--blue-soft); border-top-color: var(--blue); border-radius: 50%; animation: r .8s linear infinite; display: none; }
+.status.busy .spin { display: inline-block; }
+@keyframes r { to { transform: rotate(360deg); } }
+
+.timeline { display: grid; grid-template-columns: repeat(auto-fill, minmax(108px, 1fr)); gap: 8px; }
+.card { border: 1px solid var(--line); border-radius: 11px; padding: 9px 11px 10px; background: var(--soft); min-height: 132px; display: flex; flex-direction: column; transition: border-color .3s, box-shadow .3s; }
+.card .d { font-weight: 700; color: var(--navy); }
+.card .a { color: var(--muted); font-size: 12.5px; line-height: 1.3; min-height: 2.6em; margin-top: 2px; }
+.card .a.none { font-style: italic; }
+.card .f { white-space: nowrap; font-size: 22px; font-weight: 700; color: var(--navy); margin-top: auto; }
+.card .f small { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-left: 3px; }
+.card .s { font-size: 12.5px; color: var(--green); }
+.card .m { font-size: 12px; color: var(--muted); }
+.card.done { background: #fff; }
+.card.alert .s { color: var(--orange); font-weight: 700; }
+.card.todo { opacity: .5; }
+.card.last { border-color: var(--blue); box-shadow: 0 0 0 1px var(--blue), 0 3px 12px rgba(42,120,214,.16); }
+.card.running { border: 1px dashed var(--blue); box-shadow: 0 0 0 1px var(--blue); opacity: 1; }
+.legend { color: var(--muted); font-size: 12.5px; margin: 6px 0 0; }
+
+.story { margin: 16px 0 6px; border-radius: 12px; padding: 14px 18px; background: var(--blue-soft); color: var(--navy); font-size: 16.5px; line-height: 1.55; }
+.story.alert { background: var(--orange-soft); }
+.story b.o { color: var(--orange); }
+
+.tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-top: 22px; }
+.tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 16px; color: var(--muted); font-weight: 600; background: none; }
+.tabs button.on { color: var(--navy); border-bottom-color: var(--blue); }
+.panel { display: none; padding-top: 16px; }
+.panel.on { display: block; }
+.hint { color: var(--muted); font-size: 13.5px; }
+
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 16px; }
+.chart { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px 6px; }
+.chart h3 { margin: 0; font-size: 14.5px; color: var(--navy); }
+.chart p { margin: 2px 0 4px; color: var(--muted); font-size: 12.5px; }
+.chart svg { width: 100%; height: 190px; display: block; }
+svg text { font-family: inherit; }
+
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin: 12px 0; }
+.kpi { background: var(--soft); border-radius: 10px; padding: 10px 14px; }
+.kpi span { color: var(--muted); font-size: 12.5px; }
+.kpi b { display: block; font-size: 22px; color: var(--navy); }
+.split { display: grid; grid-template-columns: 3fr 2fr; gap: 16px; }
+.tablebox { border: 1px solid var(--line); border-radius: 12px; max-height: 420px; overflow: auto; }
+table { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+th { position: sticky; top: 0; background: var(--soft); text-align: left; font-weight: 600; color: var(--muted); padding: 8px 12px; }
+td { padding: 7px 12px; border-top: 1px solid var(--line); }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--soft); }
+tbody tr.sel { background: var(--blue-soft); }
+.bar { display: inline-block; height: 7px; border-radius: 4px; background: var(--orange); vertical-align: middle; margin-right: 8px; }
+.tag { font-size: 12px; border-radius: 999px; padding: 2px 9px; background: var(--soft); color: var(--muted); }
+.tag.confirmed { background: var(--orange-soft); color: var(--orange); }
+.tag.false_positive { background: var(--green-soft); color: var(--green); }
+.detail { border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; }
+.detail h3 { margin: 0 0 4px; color: var(--navy); }
+.contrib { display: grid; grid-template-columns: 1fr 2fr; gap: 6px 12px; align-items: center; margin: 12px 0 14px; font-size: 13.5px; }
+.contrib .lab { font-family: ui-monospace, "DejaVu Sans Mono", monospace; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; }
+.contrib .lab small { display: block; color: var(--muted); font-family: inherit; }
+.contrib .cb { background: var(--orange); height: 14px; border-radius: 4px; }
+.row2 { display: flex; gap: 10px; }
+.row2 button { flex: 1; }
+select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid var(--line); }
+
+.steps { display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 12px; margin-bottom: 16px; }
+.step { background: var(--soft); border-radius: 12px; padding: 12px 16px; }
+.step b { color: var(--blue); }
+.msg { margin-left: 12px; color: var(--green); font-size: 14px; }
+.banner { background: #fdecec; color: var(--red); border-radius: 10px; padding: 12px 16px; margin: 16px 0; display: none; }
+.toast { position: fixed; right: 24px; bottom: 24px; background: var(--orange); color: #fff; padding: 12px 18px; border-radius: 10px; font-weight: 600; box-shadow: 0 6px 20px rgba(0,0,0,.18); opacity: 0; transform: translateY(10px); transition: all .3s; pointer-events: none; }
+.toast.on { opacity: 1; transform: none; }
+@media (max-width: 800px) { .split, .kpis { grid-template-columns: 1fr 1fr; } .split { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div>
+      <h1><svg width="26" height="26" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2 4 5v6c0 5 3.4 9.4 8 11 4.6-1.6 8-6 8-11V5l-8-3Z" fill="#2a78d6"/><path d="m8.5 12 2.4 2.4 4.6-4.8" stroke="#fff" stroke-width="2" fill="none" stroke-linecap="round"/></svg>IDS SOC console</h1>
+      <p class="sub">What the security team sees. Network flows arrive on <code>POST /api/flows</code> and go through the IDS API; the console watches for drift, the analyst checks the alerts, and the labels (one day later) go back to retrain the model.</p>
+    </div>
+    <span class="pill" id="api"><i></i><span>connecting…</span></span>
+  </header>
+
+  <div class="banner" id="banner"></div>
+
+  <div class="controls">
+    <span class="status" id="status"><i class="spin"></i><span>Waiting for traffic…</span></span>
+  </div>
+
+  <section class="timeline" id="timeline"></section>
+  <p class="legend">Each card is one day of traffic received: the share of flows the model flags, the drift alert of the monitoring, and, once its labels arrive (one day later), what the attacks were and the MCC.</p>
+
+  <div class="story" id="story"></div>
+
+  <nav class="tabs">
+    <button class="on" data-tab="drift">Drift</button>
+    <button data-tab="alerts">Alerts</button>
+    <button data-tab="retrain">Retraining</button>
+  </nav>
+
+  <section class="panel on" id="drift">
+    <div class="charts">
+      <div class="chart"><h3>Did the traffic change?</h3><p>Highest PSI of a feature, vs the day before. Above the dashed line: drift alert.</p><svg id="c-psi"></svg></div>
+      <div class="chart"><h3>Did what the model looks at change?</h3><p>Attribution drift (SHAP), vs the day before. Above the dashed line: drift alert.</p><svg id="c-attr"></svg></div>
+      <div class="chart"><h3>How much does the model flag?</h3><p>Share of the flows of the day flagged as attacks (%).</p><svg id="c-flag"></svg></div>
+      <div class="chart"><h3>Was it right?</h3><p>MCC of the day, known once its labels arrive (one day later).</p><svg id="c-mcc"></svg></div>
+    </div>
+    <p class="hint">No label is needed for the first three charts; the MCC needs the labels of the day.</p>
+  </section>
+
+  <section class="panel" id="alerts">
+    <label class="hint">Day <select id="alert-day"></select></label>
+    <div class="kpis" id="kpis"></div>
+    <div class="split">
+      <div class="tablebox"><table><thead><tr><th>Flow</th><th>Time</th><th>Attack probability</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="detail" id="detail"><p class="hint">Select an alert to see why the IDS flagged it.</p></div>
+    </div>
+  </section>
+
+  <section class="panel" id="retrain">
+    <div class="steps">
+      <div class="step"><b>1. Labels</b><br>The labels of a day arrive one day later (<code>POST /api/labels</code>); the analyst decisions on alerts take precedence over them.</div>
+      <div class="step"><b>2. Export</b><br>One Parquet file per labelled day, for the ML repository (<code>data/feedback/</code>).</div>
+      <div class="step"><b>3. Retrain</b><br>In mlops-project-2026: <code>make retrain</code> and a pull request. The new model replaces the deployed one only if it beats it.</div>
+    </div>
+    <div class="tablebox" style="max-height:none"><table><thead><tr><th>Labelled day</th><th>Attacks</th><th>MCC</th><th>Recall</th><th>False positives</th></tr></thead><tbody id="labelled"></tbody></table></div>
+    <p><button class="primary" id="export">Export labelled days</button><span class="msg" id="export-msg"></span></p>
+  </section>
+</main>
+<div class="toast" id="toast"></div>
+
+<script>
+{
+const $ = id => document.getElementById(id);
+let state = null, alertDay = null, selected = null, lastDays = 0, lastLabelled = 0;
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const short = d => new Date(d + 'T12:00:00').toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const pct = (v, n = 0) => v == null ? '–' : v.toFixed(n) + ' %';
+const f2 = v => v == null ? '–' : v.toFixed(2);
+function el(tag, attrs = {}, ...children) {
+  const e = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) k === 'class' ? e.className = v : e.setAttribute(k, v);
+  for (const c of children) if (c != null) e.append(c);
+  return e;
+}
+async function api(path, opts) {
+  const r = await fetch(path, opts);
+  const body = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(body.detail || r.statusText);
+  return body;
+}
+function toast(text) {
+  const t = $('toast'); t.textContent = text; t.classList.add('on');
+  setTimeout(() => t.classList.remove('on'), 2600);
+}
+function setStatus(text, spinning = false) {
+  $('status').classList.toggle('busy', spinning);
+  $('status').lastElementChild.textContent = text;
+}
+
+// ---------- state ----------
+async function refresh() {
+  try {
+    state = await api('/api/state');
+    $('banner').style.display = 'none';
+    const pill = $('api'); pill.classList.remove('down');
+    pill.lastElementChild.replaceChildren('API up: ', el('b', {}, state.model || '?'), ' ', el('code', {}, state.model_version || ''));
+  } catch (err) {
+    state = null;
+    $('api').classList.add('down'); $('api').lastElementChild.textContent = 'API down';
+    $('banner').textContent = err.message; $('banner').style.display = 'block';
+    return;
+  }
+  const labelled = state.days.filter(d => d.labelled).length;
+  const changed = state.days.length !== lastDays || labelled !== lastLabelled;
+  const fresh = state.days[state.days.length - 1];
+  if (state.days.length > lastDays && lastDays > 0 && fresh && fresh.drift_alert) toast(`⚠ Drift alert on ${short(fresh.day)}`);
+  lastDays = state.days.length; lastLabelled = labelled;
+  renderStatus(); renderTimeline();
+  if (changed) { renderStory(); renderCharts(); renderAlertDays(); renderLabelled(); }
+}
+setInterval(refresh, 1200);
+
+function renderStatus() {
+  const r = state.receiving;
+  if (r) setStatus(`Receiving ${short(r.day)}: ${r.flows.toLocaleString('en')} flows sent to the IDS so far…`, true);
+  else if (state.days.length) setStatus(`${state.days.length} day(s) received. Waiting for the next one…`);
+  else setStatus('Waiting for traffic on POST /api/flows (start the simulator).', true);
+}
+
+function renderTimeline() {
+  const last = state.days.length ? state.days[state.days.length - 1].day : null;
+  const cards = state.days.map(d => {
+    let cls = 'card done';
+    if (d.day === last && !state.receiving) cls += ' last';
+    if (d.drift_alert) cls += ' alert';
+    const attacks = !d.labelled ? 'labels tomorrow' : (d.attacks && d.attacks.length ? d.attacks.join(', ') : 'no attack');
+    return el('div', { class: cls },
+      el('div', { class: 'd' }, short(d.day)),
+      el('div', { class: 'a' + (d.labelled ? '' : ' none') }, attacks),
+      el('div', { class: 'f' }, pct(d.flagged_pct), el('small', {}, 'flagged')),
+      el('div', { class: 's' }, d.drift_alert ? '⚠ drift alert' : 'no drift'),
+      el('div', { class: 'm' }, d.labelled ? `MCC ${f2(d.mcc)}` : ''));
+  });
+  if (state.receiving) cards.push(el('div', { class: 'card running' },
+    el('div', { class: 'd' }, short(state.receiving.day)), el('div', { class: 'a none' }, 'receiving…'),
+    el('div', { class: 'f' }, state.receiving.flows.toLocaleString('en'), el('small', {}, 'flows')),
+    el('div', { class: 's' }, ''), el('div', { class: 'm' }, '')));
+  $('timeline').replaceChildren(...cards);
+}
+
+function renderStory() {
+  const box = $('story');
+  const replayed = state.days;
+  if (!replayed.length) {
+    box.className = 'story';
+    box.replaceChildren('No traffic yet. Start the network simulator: it sends each day of traffic to this console, which forwards it to the IDS.');
+    return;
+  }
+  const d = replayed[replayed.length - 1];
+  const parts = [el('b', {}, short(d.day)), `: ${(d.flows || 0).toLocaleString('en')} flows received. The model flagged `, el('b', {}, pct(d.flagged_pct, 1)), '. '];
+  if (d.drift_alert) {
+    const why = [];
+    if (d.psi_alert) why.push(`PSI ${f2(d.psi)} on ${d.psi_feature}`);
+    if (d.attribution_alert) why.push(`attribution drift ${f2(d.attribution)}`);
+    parts.push(el('b', { class: 'o' }, 'Drift alert'), `: ${why.join(' and ')} vs ${d.compared_with}, the traffic changed for the model. `);
+  } else {
+    parts.push(`No drift alert: the traffic looks like ${d.compared_with}. `);
+  }
+  const labelled = replayed.filter(x => x.labelled);
+  if (labelled.length) {
+    const l = labelled[labelled.length - 1];
+    const what = l.attacks && l.attacks.length ? `it was ${l.attacks.join(', ')} (${pct(l.attack_pct, 1)} of the flows)` : 'no attack that day';
+    parts.push(`Labels of ${short(l.day)} arrived: ${what}; MCC `, el('b', {}, l.mcc == null ? 'not defined' : f2(l.mcc)), '.');
+  }
+  box.className = 'story' + (d.drift_alert ? ' alert' : '');
+  box.replaceChildren(...parts);
+}
+
+// ---------- charts (SVG, no library) ----------
+const NS = 'http://www.w3.org/2000/svg';
+function s(tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text != null) e.textContent = text;
+  return e;
+}
+function chart(svg, key, threshold, opts = {}) {
+  const W = svg.clientWidth || 500, H = 190, L = 42, R = 26, T = 10, B = 26;
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  const days = state.days;
+  const pts = days.map((d, i) => ({ i, d, v: d[key] })).filter(p => p.v != null);
+  const vals = pts.map(p => p.v).concat(threshold != null ? [threshold] : []);
+  let lo = Math.min(0, ...vals), hi = Math.max(opts.min || 0, ...vals);
+  if (hi === lo) hi = lo + 1;
+  hi += (hi - lo) * 0.08;
+  const x = i => L + (W - L - R) * (days.length > 1 ? i / (days.length - 1) : 0.5);
+  const y = v => T + (H - T - B) * (1 - (v - lo) / (hi - lo));
+  const kids = [];
+  for (const t of [lo, (lo + hi) / 2, hi]) {
+    kids.push(s('line', { x1: L, x2: W - R, y1: y(t), y2: y(t), stroke: '#eef1f5' }));
+    kids.push(s('text', { x: L - 6, y: y(t) + 4, 'text-anchor': 'end', 'font-size': 11, fill: '#8a94a6' }, Math.abs(t) >= 10 ? t.toFixed(0) : t.toFixed(2)));
+  }
+  days.forEach((d, i) => kids.push(s('text', { x: x(i), y: H - 6, 'text-anchor': 'middle', 'font-size': 11, fill: '#8a94a6' }, short(d.day))));
+  if (threshold != null) {
+    kids.push(s('line', { x1: L, x2: W - R, y1: y(threshold), y2: y(threshold), stroke: '#e5622b', 'stroke-dasharray': '6 4', 'stroke-width': 1.5 }));
+    kids.push(s('text', { x: W - R, y: y(threshold) - 5, 'text-anchor': 'end', 'font-size': 11, fill: '#e5622b' }, `alert above ${threshold}`));
+  }
+  if (pts.length) kids.push(s('polyline', { points: pts.map(p => `${x(p.i)},${y(p.v)}`).join(' '), fill: 'none', stroke: '#9aa6b8', 'stroke-width': 1.6 }));
+  for (const p of pts) {
+    const over = threshold != null && p.v > threshold;
+    const c = s('circle', { cx: x(p.i), cy: y(p.v), r: 6, fill: over ? '#e5622b' : '#2a78d6' });
+    c.append(s('title', {}, `${short(p.d.day)}: ${p.v.toFixed(3)}`));
+    kids.push(c);
+  }
+  if (!pts.length) kids.push(s('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', 'font-size': 13, fill: '#8a94a6' }, opts.empty || 'Appears once a day is received'));
+  svg.replaceChildren(...kids);
+}
+function renderCharts() {
+  if (!state) return;
+  chart($('c-psi'), 'psi', state.thresholds.psi);
+  chart($('c-attr'), 'attribution', state.thresholds.attribution);
+  chart($('c-flag'), 'flagged_pct', null, { min: 10 });
+  chart($('c-mcc'), 'mcc', null, { empty: 'Appears once a day is labelled (one day later)' });
+}
+addEventListener('resize', renderCharts);
+
+// ---------- alerts ----------
+function renderAlertDays() {
+  const days = state.days.map(d => d.day);
+  const sel = $('alert-day');
+  const keep = days.includes(alertDay) ? alertDay : days[days.length - 1] || null;
+  sel.replaceChildren(...days.map(d => el('option', { value: d }, short(d))));
+  if (keep) sel.value = keep;
+  if (keep !== alertDay) { alertDay = keep; selected = null; loadAlerts(); }
+  if (!days.length) { $('kpis').replaceChildren(); $('rows').replaceChildren(); }
+}
+async function loadAlerts() {
+  if (!alertDay) return;
+  const a = await api(`/api/alerts?day=${encodeURIComponent(alertDay)}`);
+  const kpi = (label, value) => el('div', { class: 'kpi' }, el('span', {}, label), el('b', {}, value));
+  $('kpis').replaceChildren(kpi('Flows', a.flows.toLocaleString('en')), kpi('Alerts', a.alerts.toLocaleString('en')), kpi('Confirmed', a.confirmed), kpi('False positives', a.false_positives));
+  $('rows').replaceChildren(...a.rows.map(r => {
+    const tr = el('tr', {},
+      el('td', {}, String(r.flow_id)), el('td', {}, r.ts.slice(11, 19)),
+      el('td', {}, el('span', { class: 'bar', style: `width:${Math.round(r.probability * 110)}px` }), r.probability.toFixed(2)),
+      el('td', {}, el('span', { class: 'tag ' + r.status }, r.status.replace('_', ' '))));
+    if (r.flow_id === selected) tr.className = 'sel';
+    tr.onclick = () => { selected = r.flow_id; for (const x of $('rows').children) x.classList.remove('sel'); tr.className = 'sel'; explain(r); };
+    return tr;
+  }));
+}
+async function explain(r) {
+  const box = $('detail');
+  box.replaceChildren(el('h3', {}, `Flow ${r.flow_id}`), el('p', { class: 'hint' }, 'Asking the API why…'));
+  try {
+    const e = await api(`/api/explain?day=${encodeURIComponent(alertDay)}&flow_id=${r.flow_id}`);
+    const max = Math.max(...e.features.map(f => f.contribution), 1e-9);
+    const grid = el('div', { class: 'contrib' });
+    for (const f of e.features) {
+      grid.append(el('div', { class: 'lab', title: f.feature }, f.feature, el('small', {}, `value ${f.value == null ? 'missing' : f.value}`)),
+                  el('div', {}, el('div', { class: 'cb', style: `width:${Math.max(4, 100 * f.contribution / max)}%` }), el('small', { class: 'hint' }, `+${f.contribution.toFixed(3)}`)));
+    }
+    const decide = status => async () => {
+      await api('/api/decision', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ day: alertDay, flow_id: r.flow_id, status }) });
+      r.status = status; await loadAlerts(); explain(r);
+    };
+    const ok = el('button', { class: 'primary' }, '✓ Confirm attack'), no = el('button', {}, '✕ False positive');
+    ok.onclick = decide('confirmed'); no.onclick = decide('false_positive');
+    box.replaceChildren(el('h3', {}, `Flow ${r.flow_id}`),
+      el('p', { class: 'hint' }, `Attack probability ${r.probability.toFixed(2)} · ${r.status.replace('_', ' ')}. The 3 features that raised its score most (SHAP):`),
+      grid, el('div', { class: 'row2' }, ok, no));
+  } catch (err) { box.replaceChildren(el('p', { class: 'hint' }, err.message)); }
+}
+$('alert-day').onchange = e => { alertDay = e.target.value; selected = null; $('detail').replaceChildren(el('p', { class: 'hint' }, 'Select an alert to see why the IDS flagged it.')); loadAlerts(); };
+
+// ---------- retraining ----------
+function renderLabelled() {
+  const rows = state.days.filter(d => d.labelled);
+  $('labelled').replaceChildren(...(rows.length ? rows.map(d => el('tr', {},
+    el('td', {}, short(d.day)), el('td', {}, (d.attacks || []).join(', ') || 'none'), el('td', {}, f2(d.mcc)),
+    el('td', {}, d.recall == null ? '–' : pct(100 * d.recall)), el('td', {}, pct(d.false_positive_pct, 1))))
+    : [el('tr', {}, el('td', { colspan: 5, class: 'hint' }, 'No labelled day yet: labels arrive one day after the traffic.'))]));
+  $('export').disabled = !rows.length;
+}
+$('export').onclick = async () => {
+  try { const r = await api('/api/export', { method: 'POST' }); $('export-msg').textContent = `${r.days} day(s) exported to ${r.uri}`; }
+  catch (err) { $('export-msg').textContent = err.message; }
+};
+
+for (const t of document.querySelectorAll('.tabs button')) t.onclick = () => {
+  for (const x of document.querySelectorAll('.tabs button')) x.classList.toggle('on', x === t);
+  for (const p of document.querySelectorAll('.panel')) p.classList.toggle('on', p.id === t.dataset.tab);
+  if (t.dataset.tab === 'drift') renderCharts();
+  if (t.dataset.tab === 'alerts') loadAlerts();
+};
+
+refresh();
+}
+</script>
+</body>
+</html>

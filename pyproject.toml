@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "ids-soc-dashboard"
 version = "0.1.0"
-description = "SOC console of the network intrusion detector: replay, drift monitoring, alerts and labels"
+description = "SOC console of the network intrusion detector (drift monitoring, alerts, labels) and a network simulator that feeds it"
 requires-python = ">=3.12"
 dependencies = [
-    "streamlit==1.68.0",
-    "altair==6.4.0",
+    "fastapi==0.168.0",
+    "uvicorn==0.56.0",
     "httpx==0.29.0",
     "pandas==3.1.2",
     "numpy==2.5.5",
@@ -24,9 +24,14 @@ dev = ["pytest==9.2.0", "ruff==0.15.3"]
 
 [project.scripts]
 soc = "soc.cli:main"
+simulator = "simulator.app:main"
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+soc = ["static/*"]
+simulator = ["static/*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

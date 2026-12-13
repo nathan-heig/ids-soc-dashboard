@@ -1,7 +1,7 @@
-"""Traffic to replay: a sample of NF-CICIDS2018-v3 (NetFlow v3, the
-same 53 features as the training data of the IDS), one window per
-day. The ground truth is kept as truth_label / truth_family: only the
-simulated SOC and the delayed evaluation read it, never the IDS."""
+"""Traffic the simulator plays: a sample of NF-CICIDS2018-v3 (NetFlow v3,
+the same features as the training data of the IDS), one window per day.
+The ground truth (truth_label, truth_family) stays in the simulator: it is
+only sent to the console as the labels of a day, one day later."""
 
 from pathlib import Path
 
@@ -44,3 +44,19 @@ def traffic_exists(uri):
 
 def load_traffic(uri):
     return pd.read_parquet(uri)
+
+
+# Readable attack family names
+FAMILIES = {
+    "FTP-BruteForce": "FTP brute force", "SSH-Bruteforce": "SSH brute force",
+    "DoS_attacks-GoldenEye": "DoS GoldenEye", "DoS_attacks-Slowloris": "DoS Slowloris",
+    "DoS_attacks-SlowHTTPTest": "DoS SlowHTTPTest", "DoS_attacks-Hulk": "DoS Hulk",
+    "DDoS_attacks-LOIC-HTTP": "DDoS LOIC-HTTP", "DDOS_attack-HOIC": "DDoS HOIC",
+    "DDOS_attack-LOIC-UDP": "DDoS LOIC-UDP", "Brute_Force_-Web": "Web brute force",
+    "Brute_Force_-XSS": "XSS", "SQL_Injection": "SQL injection",
+    "Infilteration": "Infiltration", "Bot": "Botnet",
+}
+
+
+def family_name(raw):
+    return FAMILIES.get(raw, str(raw).replace("_", " "))

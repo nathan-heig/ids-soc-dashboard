@@ -1,127 +1,113 @@
 # IDS SOC console
 
-MLOps project 2026 (TSM-MachLeData), second repository. The first one,
-[mlops-project-2026](https://github.com/ALDHURAIBI/mlops-project-2026), trains the intrusion detector and
-serves it (BentoML API). This one is the production side that uses it:
+The production side of the MLOps project 2026 (TSM-MachLeData). The model is built and served by
+[mlops-project-2026](https://github.com/ALDHURAIBI/mlops-project-2026). This repository holds two small web apps:
 
-- **Replay**: NF-CICIDS2018-v3 is sent day by day to the API, as a network sensor would (accelerated: a day of
-  traffic in a few seconds).
-- **Monitoring**: for each day, without labels, the share of flows flagged, the PSI of each feature (vs the training
-  data and vs the previous day) and the attribution drift (what the model looks at, from SHAP). A drift alert is
-  raised when the PSI or the attribution drift vs the previous day is above its threshold.
-- **Alerts**: the SOC analyst sees the flows flagged as attacks, asks the API why (the 3 features that raised the
-  score), then confirms the attack or marks a false positive.
-- **Delayed labels**: each day is labelled one day later (analyst decisions, the rest simulated from the ground
-  truth). Labelled days are exported for the ML repository, which retrains a challenger on them and compares it with
-  the champion.
+- **SOC console** (`src/soc/`, port 8501): what a security operations centre (SOC) sees. It receives the network
+  traffic on its API, forwards it to the IDS API, watches for drift, shows the alerts to an analyst, receives the labels
+  one day later and exports the labelled days for retraining.
+- **Network simulator** (`src/simulator/`, port 8502): plays the network. It sends each day of NF-CICIDS2018-v3 to the
+  console, as a network sensor would, then the labels of the day before. Only the simulator knows the ground truth.
 
-```
-  mlops-project-2026                          ids-soc-dashboard (this repo)
+![Architecture: the ML repository deploys the API; the simulator feeds the console, which calls the API](docs/architecture.svg)
 
-  DVC pipeline
-       │
-  Champion model
-       │
-  BentoML API
-       │
-  GitHub Actions (CI/CD)
-       │
-  Docker / Artifact Registry
-       │
-  Google Cloud Run ◄──── POST /predict ───── Traffic replay
-       │                                          │
-       │                              Monitoring (PSI, attribution drift)
-       │                                          │
-       ├─────────────── POST /explain ◄──── Alerts + SHAP
-       │                                          │
-  Cloud Logging                            Analyst decisions
-       │                                          │
-  Cloud Monitoring                          Delayed labels
-       │                                          │
-  Prediction rate                                 │
-  Attack percentage                               │
-  Prediction latency                              │
-  Missing input features                          │
-                                                  │
-  make retrain ◄───── data/feedback/ ◄──── Labelled days
+## One day of traffic
+
+![Sequence of one day](docs/replay-day.svg)
+
+| | |
+|---|---|
+| **Traffic** | `POST /api/flows` (batches of flows, without labels); the console forwards each batch to `/predict` |
+| **Monitoring** | at the end of the day, without labels: share flagged, PSI of the features (vs training and vs the day before), attribution drift (SHAP). A **drift alert** is raised above a threshold |
+| **Alerts** | the flows flagged as attacks, with the 3 features that raised their score (`/explain`); the analyst confirms or rejects |
+| **Labels** | `POST /api/labels`, one day later: what each flow was. The console names the attacks of the day and computes the MCC |
+| **Export** | one Parquet file per labelled day, for the retraining in the ML repository |
+
+The simulator (left: what really happens) and the console (right: what the SOC sees):
+
+![Simulator](docs/simulator.png)
+
+![Console after the ten days](docs/console.png)
+
+![An alert and why it was flagged](docs/console-alerts.png)
+
+## Demo
+
+```bash
+make demo                      # IDS API (from ../mlops-project-2026) + console + simulator, opens both pages
+make demo API_URL=https://…    # same, with the IDS API on Cloud Run
+make demo SPEED=slow           # slow | normal | fast
+make ready                     # backup: every day sent first, the console opens on the final charts
+make stop                      # stop what make started
 ```
 
-The two repositories only share the HTTP API and the feedback folder. The console never loads the model.
+The simulator page starts playing on its own: a day every few seconds. On the console the cards fill in, the drift
+charts grow, a drift alert pops up when a threshold is passed, and the labels of each day arrive the next day.
+**❚❚ Pause** on the simulator stops it, to open the Alerts tab of the console and show why a flow was flagged.
 
-## Run it locally
+## Run it by hand
 
-Python 3.12.
+Python 3.12, and a running IDS API (`IDS_API_URL`): the Cloud Run URL, or a local one started in mlops-project-2026
+(`bentoml serve`, see its README).
 
 ```bash
 python -m venv .venv && source .venv/bin/activate
 pip install -e ".[dev]"
+
+# traffic to play: 1 % of each day of the CIC data (versioned with DVC in the ML repository)
+simulator traffic --source ../mlops-project-2026/data/raw/NF-CICIDS2018-v3.parquet --fraction 0.01
+
+IDS_API_URL=http://localhost:3000 soc serve     # console, http://localhost:8501
+simulator serve                                  # simulator, http://localhost:8502: ▶ Play
 ```
 
-1. Start the IDS API, in mlops-project-2026 (after `dvc pull`):
+Without the simulator page: `simulator run` (every day) or `simulator run --days 3`. With Docker, the IDS API, the
+console and the simulator at once (API image from `bentoml containerize` in the ML repository, or from Artifact
+Registry, see `.env.example`): `docker compose up --build`.
 
-   ```bash
-   bentoml models import models/champion/network_intrusion_classifier.bentomodel
-   cd src && bentoml serve serve:NetworkIntrusionService        # http://localhost:3000
-   ```
-
-2. Build the traffic to replay (1 % of each day, about 20 000 flows per day) from the CIC data of the ML repository
-   (`data/raw/NF-CICIDS2018-v3.parquet`, versioned with DVC there):
-
-   ```bash
-   soc traffic --source ../mlops-project-2026/data/raw/NF-CICIDS2018-v3.parquet --fraction 0.01
-   ```
-
-3. Open the console and replay the days from the sidebar:
-
-   ```bash
-   streamlit run src/soc/dashboard.py                           # http://localhost:8501
-   ```
-
-   Or without the web page: `soc replay --days 3`, `soc replay --all`, `soc export`, `soc reset`.
-
-4. Retrain: `soc export` writes the labelled days to `data/feedback/`; copy them to `data/feedback/` of
-   mlops-project-2026 and run `make retrain` there.
-
-With Docker, both services at once (the API image comes from `bentoml containerize` in the ML repository, or from
-Artifact Registry, see `.env.example`):
+## Retraining
 
 ```bash
-docker compose up --build
+soc export        # labelled days → data/feedback/<day>.parquet
 ```
+
+Copy these files to `data/feedback/` of mlops-project-2026, then run `make retrain` there and open a pull request:
+the new model replaces the deployed one only if it beats it (`compare`). This copy is manual for now: the console shows
+the drift alerts, it does not start a retraining.
 
 ## Settings
 
-Environment variables (`src/soc/settings.py`):
-
 | Variable | Default | |
 |---|---|---|
-| `IDS_API_URL` | `http://localhost:3000` | IDS API |
-| `SOC_TRAFFIC` | `data/traffic.parquet` | traffic to replay (file or `gs://`) |
-| `SOC_STATE_DIR` | `data/state` | replayed days, decisions, monitoring (SQLite + Parquet) |
-| `SOC_FEEDBACK_URI` | `data/feedback` | labelled days for retraining (folder or `gs://`) |
+| `IDS_API_URL` | `http://localhost:3000` | IDS API (console) |
+| `SOC_STATE_DIR` | `data/state` | received days, labels, decisions, monitoring (SQLite + Parquet) |
+| `SOC_FEEDBACK_URI` | `data/feedback` | where `soc export` writes (folder or `gs://`) |
+| `SOC_URL` | `http://localhost:8501` | console the simulator sends to |
+| `SIM_TRAFFIC` | `data/traffic.parquet` | traffic the simulator plays |
 
-Thresholds (PSI 0.25, attribution drift 0.10) and the label delay (1 day) are the ones of the replay experiment of the
-ML repository (`experiments/replay_cicids2018/config.yaml`).
+Thresholds (PSI 0.25, attribution drift 0.10) are the ones of the replay experiment of the ML repository
+(`experiments/replay_cicids2018/config.yaml`).
 
-## Cloud
+## Code
 
-The API runs on GKE (deployed by the ML repository). The console is a Docker image (`Dockerfile`); with
-`SOC_TRAFFIC` and `SOC_FEEDBACK_URI` pointing to the project bucket (`gs://`), it can run anywhere that reaches the
-API, for example `kubectl port-forward service/ids-api 3000:80` and `docker compose up dashboard`.
-
-## Development
+| | |
+|---|---|
+| `src/soc/server.py`, `static/index.html` | console: FastAPI server, its API and the page (HTML, CSS, JS, charts in SVG, no external library) |
+| `src/soc/ingest.py` | traffic received: forwarded to the IDS API, day closed and monitored |
+| `src/soc/monitor.py`, `drift.py` | drift signals and drift alert |
+| `src/soc/labels.py`, `store.py` | labels, MCC, export; state in SQLite + Parquet |
+| `src/soc/api.py` | client of the IDS API (httpx) |
+| `src/simulator/player.py` | sends the days and the labels to the console |
+| `src/simulator/app.py`, `static/index.html` | simulator page and the `simulator` command; `traffic.py` builds the traffic file |
 
 ```bash
 ruff check src tests
-pytest                 # the API is replaced by a fake one (httpx MockTransport)
+pytest            # the IDS API is replaced by a fake one (httpx MockTransport)
 ```
 
-Work on a branch, open a pull request to `dev`, then from `dev` to `main`; CI runs lint, tests and the Docker build on
-every pull request.
+Work on a branch, then pull requests to `dev` and from `dev` to `main`; CI runs lint, tests and the Docker build.
 
-
-
-## Google Cloud Run Deployment and Monitoring
+## Cloud Run deployment and Cloud Monitoring
 
 An alternative cloud deployment has been implemented using Google Cloud Run
 in the ML repository (`mlops-project-2026`).
@@ -199,62 +185,8 @@ Google Cloud Monitoring complements the SOC console:
 - **SOC console:** PSI drift, SHAP attribution drift, security alerts,
   analyst decisions and delayed labels.
 
-Full integration with the SOC console, including compatibility with the
-`/explain` endpoint, remains to be validated.
-
-
-
-## System Architecture
-
-```mermaid
-flowchart TD
-
-    subgraph ML["mlops-project-2026"]
-        A[DVC pipeline] --> B[Champion model]
-        B --> C[BentoML API]
-        C --> D[GitHub Actions CI/CD]
-        D --> E[Docker / Artifact Registry]
-        E --> F[Google Cloud Run]
-
-        R[Challenger retraining] --> A
-    end
-
-    subgraph CLOUD["Google Cloud Monitoring"]
-        F --> G[Structured prediction logs]
-        G --> H[Cloud Logging]
-        H --> I[Cloud Monitoring Dashboard]
-
-        I --> I1[Prediction rate]
-        I --> I2[Predicted attack rate]
-        I --> I3[Attack percentage]
-        I --> I4[Prediction latency]
-        I --> I5[Missing input features]
-    end
-
-    subgraph SOC["ids-soc-dashboard"]
-        J[Traffic replay]
-        K[PSI and attribution drift]
-        L[Alerts and SHAP explanations]
-        M[Analyst decisions]
-        N[Delayed labels]
-        O[Feedback export]
-
-        J --> K
-        K --> L
-        L --> M
-        M --> N
-        N --> O
-    end
-
-    J -->|POST /predict| F
-    L -.->|POST /explain| F
-    O -->|Labelled data| R
-```
-
-The diagram represents the proposed integrated architecture.
-Cloud Run candidate deployment and operational monitoring have been
-validated independently. Full SOC integration remains to be tested.
-
+The console needs the API of `dev` (batch `/predict`, `/explain` and `/info`): it is deployed on Cloud Run when
+`dev` is merged into `main` (`make demo API_URL=<Cloud Run URL>` then runs the demo against the cloud).
 
 ### Reproduce the Cloud Monitoring Dashboard
 

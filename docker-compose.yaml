@@ -1,13 +1,15 @@
-# Local stack: the IDS API (image of mlops-project-2026) and the SOC console.
-#   docker compose up --build   then open http://localhost:8501
-# The traffic file must be in ./data (soc traffic --source ...).
+# Local stack: the IDS API (image of mlops-project-2026), the SOC console and the
+# network simulator that feeds it.
+#   docker compose up --build   then open http://localhost:8501 (console)
+#                               and http://localhost:8502 (simulator, press Play)
+# The traffic file must be in ./data (simulator traffic --source ...).
 services:
   api:
     image: ${IDS_API_IMAGE:-network_intrusion_service:latest}
     ports:
       - "3000:3000"
 
-  dashboard:
+  console:
     build: .
     depends_on:
       - api
@@ -15,5 +17,20 @@ services:
       IDS_API_URL: http://api:3000
     ports:
       - "8501:8501"
+    volumes:
+      - ./data:/app/data
+
+  simulator:
+    build: .
+    command: ["simulator", "serve", "--host", "0.0.0.0", "--port", "8502"]
+    depends_on:
+      - console
+    environment:
+      SOC_URL: http://console:8501
+      SOC_PUBLIC_URL: http://localhost:8501
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8502/api/state')"]
+    ports:
+      - "8502:8502"
     volumes:
       - ./data:/app/data

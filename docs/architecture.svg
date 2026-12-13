@@ -1,0 +1,76 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 960 470" font-family="Arial, Helvetica, sans-serif" font-size="14" role="img" aria-label="The ML repository builds and deploys the IDS API. In this repository, the simulator sends the traffic and the labels to the SOC console, which forwards the flows to the API and sends labelled days back to the ML repository.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a7f5a"/></marker>
+    <marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d9661f"/></marker>
+  </defs>
+  <rect width="960" height="470" fill="#ffffff"/>
+
+  <!-- ML repository -->
+  <rect x="20" y="20" width="230" height="330" rx="12" fill="#eef4fb" stroke="#2a6fd6" stroke-width="2"/>
+  <text x="36" y="48" font-weight="bold" font-size="16" fill="#2a6fd6">mlops-project-2026</text>
+  <text x="36" y="67" fill="#555" font-size="12.5">ML repository: builds the model</text>
+  <rect x="36" y="84" width="198" height="56" rx="8" fill="#fff" stroke="#b8c9e6"/>
+  <text x="48" y="106" font-weight="bold">DVC pipeline</text>
+  <text x="48" y="126" fill="#555" font-size="12.5">prepare → train → compare</text>
+  <rect x="36" y="152" width="198" height="56" rx="8" fill="#fff" stroke="#b8c9e6"/>
+  <text x="48" y="174" font-weight="bold">Champion model</text>
+  <text x="48" y="194" fill="#555" font-size="12.5">Random Forest</text>
+  <rect x="36" y="220" width="198" height="56" rx="8" fill="#fff" stroke="#b8c9e6"/>
+  <text x="48" y="242" font-weight="bold">GitHub Actions</text>
+  <text x="48" y="262" fill="#555" font-size="12.5">BentoML image → Cloud Run</text>
+  <rect x="36" y="288" width="198" height="48" rx="8" fill="#fff" stroke="#d9661f" stroke-dasharray="5 4"/>
+  <text x="48" y="317" font-weight="bold">data/feedback/</text>
+
+  <!-- API -->
+  <rect x="290" y="110" width="200" height="170" rx="12" fill="#1f2a3a"/>
+  <text x="306" y="140" font-weight="bold" font-size="16" fill="#fff">IDS API</text>
+  <text x="306" y="160" fill="#c9d3e0" font-size="12.5">BentoML, Cloud Run</text>
+  <text x="306" y="194" fill="#fff" font-family="Courier New, monospace" font-weight="bold">/predict</text>
+  <text x="306" y="210" fill="#c9d3e0" font-size="12">attack or not</text>
+  <text x="306" y="236" fill="#fff" font-family="Courier New, monospace" font-weight="bold">/explain</text>
+  <text x="306" y="252" fill="#c9d3e0" font-size="12">SHAP contributions</text>
+  <text x="306" y="272" fill="#fff" font-family="Courier New, monospace" font-weight="bold">/info</text>
+  <path d="M234 248 H262 V200 H286" fill="none" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="262" y="190" text-anchor="middle" fill="#333" font-size="12.5">deploys</text>
+
+  <!-- This repository -->
+  <rect x="520" y="20" width="420" height="330" rx="12" fill="#f7f9fb" stroke="#555" stroke-width="1.5"/>
+  <text x="536" y="46" font-weight="bold" font-size="16">ids-soc-dashboard (this repository)</text>
+
+  <rect x="536" y="62" width="182" height="272" rx="10" fill="#ecf7f1" stroke="#1a7f5a" stroke-width="2"/>
+  <text x="550" y="88" font-weight="bold" fill="#1a7f5a">SOC console</text>
+  <text x="550" y="106" fill="#555" font-size="12">what the SOC sees</text>
+  <text x="550" y="136" font-size="12.5">receives the traffic</text>
+  <text x="550" y="160" font-size="12.5">monitors drift (PSI,</text>
+  <text x="550" y="176" font-size="12.5">attribution drift)</text>
+  <text x="550" y="200" font-size="12.5">alerts + top 3 features</text>
+  <text x="550" y="224" font-size="12.5">analyst decisions</text>
+  <text x="550" y="248" font-size="12.5">labels, MCC, export</text>
+  <text x="550" y="300" fill="#555" font-size="12">web page + API</text>
+  <text x="550" y="318" fill="#555" font-size="12">port 8501</text>
+
+  <rect x="748" y="62" width="178" height="272" rx="10" fill="#1f2a3a"/>
+  <text x="762" y="88" font-weight="bold" fill="#fff">Simulator</text>
+  <text x="762" y="106" fill="#ffb38a" font-size="12">knows the ground truth</text>
+  <text x="762" y="136" fill="#c9d3e0" font-size="12.5">plays CIC-IDS2018</text>
+  <text x="762" y="154" fill="#c9d3e0" font-size="12.5">day by day</text>
+  <text x="762" y="190" fill="#fff" font-size="12.5">1. the flows of a day</text>
+  <text x="762" y="208" fill="#c9d3e0" font-size="12">(no labels)</text>
+  <text x="762" y="240" fill="#fff" font-size="12.5">2. the labels of the</text>
+  <text x="762" y="258" fill="#fff" font-size="12.5">day before</text>
+  <text x="762" y="300" fill="#c9d3e0" font-size="12">web page: ▶ Play</text>
+  <text x="762" y="318" fill="#c9d3e0" font-size="12">port 8502</text>
+
+  <path d="M748 196 H722" fill="none" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <path d="M748 246 H722" fill="none" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <text x="735" y="186" text-anchor="middle" fill="#1a7f5a" font-size="11">POST</text>
+
+  <path d="M536 195 H494" fill="none" stroke="#1a7f5a" stroke-width="2" marker-start="url(#g)" marker-end="url(#g)"/>
+  <text x="514" y="184" fill="#1a7f5a" font-size="11" text-anchor="middle">HTTP</text>
+
+  <!-- Labels back -->
+  <path d="M625 334 V410 H135 V340" fill="none" stroke="#d9661f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#o)"/>
+  <text x="380" y="402" text-anchor="middle" fill="#d9661f" font-size="13.5">soc export: labelled days, copied to the ML repository (manual step)</text>
+  <text x="480" y="448" text-anchor="middle" fill="#555" font-size="12.5">The repositories only share the HTTP API and the feedback folder. The console never loads the model; only the simulator knows the ground truth.</text>
+</svg>

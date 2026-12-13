@@ -1,0 +1,47 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 560" font-family="Arial, Helvetica, sans-serif" font-size="13.5" role="img" aria-label="Sequence of one day: the simulator posts the flows to the console, which forwards them to the IDS API; the simulator closes the day and the console monitors drift; the analyst checks the alerts; the next day the simulator posts the labels; labelled days are exported to the ML repository.">
+  <defs>
+    <marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#333"/></marker>
+    <marker id="g" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#1a7f5a"/></marker>
+    <marker id="o" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="#d9661f"/></marker>
+  </defs>
+  <rect width="900" height="560" fill="#ffffff"/>
+
+  <g font-weight="bold" text-anchor="middle">
+    <rect x="20" y="14" width="140" height="44" rx="8" fill="#1f2a3a"/><text x="90" y="41" fill="#fff">Simulator</text>
+    <rect x="210" y="14" width="140" height="44" rx="8" fill="#ecf7f1" stroke="#1a7f5a" stroke-width="2"/><text x="280" y="41">SOC console</text>
+    <rect x="400" y="14" width="140" height="44" rx="8" fill="#f2f2f2" stroke="#999"/><text x="470" y="41">IDS API</text>
+    <rect x="590" y="14" width="140" height="44" rx="8" fill="#f2f2f2" stroke="#999"/><text x="660" y="41">SOC analyst</text>
+    <rect x="760" y="14" width="130" height="44" rx="8" fill="#eef4fb" stroke="#2a6fd6" stroke-width="2"/><text x="825" y="41">ML repository</text>
+  </g>
+  <path d="M90 58 V545 M280 58 V545 M470 58 V545 M660 58 V545 M825 58 V545" stroke="#bbb" stroke-dasharray="4 4"/>
+
+  <text x="12" y="84" fill="#888" font-size="12">Day J</text>
+  <path d="M90 104 H276" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="98" y="97">1. POST /api/flows (batches)</text>
+  <path d="M280 134 H466" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <text x="290" y="127">2. /predict</text>
+  <path d="M470 152 H284" stroke="#1a7f5a" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <text x="290" y="170" fill="#555">attack + probability per flow</text>
+
+  <path d="M90 204 H276" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="98" y="197">3. POST /api/days/J/close</text>
+  <path d="M280 226 H318 V250 H284" fill="none" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <text x="326" y="238">4. monitoring: flagged %, PSI, attribution drift (/explain)</text>
+  <text x="326" y="256" fill="#c0392b">→ drift alert if a threshold is passed</text>
+
+  <path d="M280 296 H656" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <text x="290" y="289">5. alerts with their 3 main features (/explain)</text>
+  <path d="M660 330 H284" stroke="#1a7f5a" stroke-width="2" stroke-dasharray="6 4" marker-end="url(#g)"/>
+  <text x="430" y="323">6. confirm attack / false positive</text>
+
+  <text x="12" y="376" fill="#888" font-size="12">Day J+1</text>
+  <path d="M90 400 H276" stroke="#333" stroke-width="2" marker-end="url(#a)"/>
+  <text x="98" y="393">7. POST /api/labels (day J)</text>
+  <path d="M280 422 H318 V446 H284" fill="none" stroke="#1a7f5a" stroke-width="2" marker-end="url(#g)"/>
+  <text x="326" y="434">8. day J labelled: what the attacks were, MCC</text>
+  <text x="326" y="452" fill="#555">(the analyst decisions take precedence)</text>
+
+  <path d="M280 500 H821" stroke="#d9661f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#o)"/>
+  <text x="290" y="493" fill="#d9661f">9. soc export → data/feedback/&lt;day&gt;.parquet, copied to the ML repository (manual)</text>
+  <text x="12" y="540" fill="#555" font-size="12">Only the simulator knows the ground truth: the console learns it with the labels, one day later.</text>
+</svg>
