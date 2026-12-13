@@ -80,10 +80,10 @@ button.primary { background: var(--blue); border-color: var(--blue); color: #fff
     <div class="box"><h2>What was sent</h2><div class="log" id="log"></div></div>
     <div class="box"><h2>What happens for each day</h2>
       <ul class="flow">
-        <li>1. The flows of the day, without their labels: <code>POST /api/flows</code> (batches of 1,000)</li>
-        <li>2. The console forwards each batch to the IDS API (<code>/predict</code>)</li>
-        <li>3. End of the day: <code>POST /api/days/&lt;day&gt;/close</code>, the console checks for drift</li>
-        <li>4. The labels of the day before: <code>POST /api/labels</code>, so the console learns what it missed</li>
+        <li>1. The night: the labels of the day before, <code>POST /api/labels</code>; after a drift alert, the console retrains its model on them</li>
+        <li>2. The flows of the day, without their labels: <code>POST /api/flows</code> (batches of 1,000)</li>
+        <li>3. The console scores each batch (<code>/predict</code>)</li>
+        <li>4. End of the day: <code>POST /api/days/&lt;day&gt;/close</code>, the console checks for drift</li>
       </ul>
     </div>
   </div>

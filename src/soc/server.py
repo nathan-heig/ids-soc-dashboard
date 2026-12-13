@@ -24,6 +24,7 @@ from .api import IdsApiError, IdsClient
 from .ingest import Inbox
 from .labels import export_feedback, label_day
 from .settings import Settings
+from .shadow import Shadow
 from .store import Store
 
 STATIC = Path(__file__).parent / "static"
@@ -55,6 +56,19 @@ def create_app(settings=None, client=None):
     client = client or IdsClient(settings.api_url)
     store = Store(settings.state_dir)
     inbox = Inbox()
+    modes = ("deployed", "on_alert", "retrained", "compare")
+    if settings.mode not in modes:
+        raise ValueError(f"SOC_MODE: one of {modes}, not {settings.mode!r}")
+    # the retrained model scores the traffic
+    replaces = settings.mode in ("on_alert", "retrained")
+    shadow = Shadow(settings.shadow_base) if settings.mode != "deployed" else None
+
+    def model_now():
+        """The model that scores the traffic: the last retrained one in on_alert and
+        retrained modes (once there is one), otherwise the IDS API."""
+        if replaces and shadow.current is not None:
+            return shadow.current
+        return client
     lock = threading.Lock()
 
     def info():
@@ -70,6 +84,7 @@ def create_app(settings=None, client=None):
         attribution = m.get("attribution_drift_vs_reference" if first
                             else "attribution_drift_vs_previous")
         labels = m.get("labels") or {}
+        shadow_labels = labels.get("shadow") or {}
         return {
             "day": day,
             "flows": m.get("flows"),
@@ -89,6 +104,8 @@ def create_app(settings=None, client=None):
             "mcc": number(labels.get("mcc")),
             "recall": number(labels.get("recall")),
             "false_positive_pct": number(labels.get("false_positive_%")),
+            "shadow_flagged_pct": number(m.get("shadow_flagged_%")),
+            "shadow_mcc": number(shadow_labels.get("mcc")),
         }
 
     app = FastAPI(title="IDS SOC console")
@@ -110,8 +127,9 @@ def create_app(settings=None, client=None):
             raise HTTPException(409, f"{body.day} is already closed.")
         frame = pd.DataFrame(body.flows)
         try:
-            batch = inbox.receive(client, body.day, frame, model["features"],
-                                  settings.batch_size)
+            batch = inbox.receive(model_now(), body.day, frame, model["features"],
+                                  settings.batch_size,
+                                  shadow if settings.mode == "compare" else None)
         except ValueError as error:
             raise HTTPException(422, str(error)) from error
         except IdsApiError as error:
@@ -125,7 +143,7 @@ def create_app(settings=None, client=None):
         model = info()
         with lock:
             try:
-                result = inbox.close(client, store, day, model["reference"],
+                result = inbox.close(model_now(), store, day, model["reference"],
                                      model["features"], settings)
             except ValueError as error:
                 raise HTTPException(409, str(error)) from error
@@ -139,6 +157,10 @@ def create_app(settings=None, client=None):
             raise HTTPException(404, f"{body.day} has not been received.")
         with lock:
             result = label_day(store, body.day, pd.DataFrame(body.labels))
+            # The night: retrain on the labels, every night or only after a drift alert
+            alert = bool((store.monitoring_of(body.day) or {}).get("drift_alert"))
+            if shadow is not None and (settings.mode != "on_alert" or alert):
+                shadow.retrain(store, info()["features"])
         return {"day": body.day, "mcc": number(result.get("mcc")),
                 "attacks": result["attacks"]}
 
@@ -147,6 +169,8 @@ def create_app(settings=None, client=None):
         with lock:
             inbox.open.clear()
             store.reset()
+            if shadow is not None:
+                shadow.reset()
         return {"ok": True}
 
     # ---------- what the page reads ----------
@@ -155,14 +179,20 @@ def create_app(settings=None, client=None):
     def state():
         model = info()
         days = [describe(d, store.monitoring_of(d) or {}) for d in store.days()]
+        retrained = replaces and shadow.current is not None
+        how = "after each drift alert" if settings.mode == "on_alert" else "each night"
         receiving = [{"day": d, "flows": inbox.size(d)} for d in sorted(inbox.open)]
         return {
-            "model": model.get("model"),
-            "model_version": model.get("model_version"),
+            "mode": settings.mode,
+            "model": f"Random Forest, retrained {how}" if retrained else model.get("model"),
+            "retrains": shadow.retrains if shadow is not None else 0,
+            "model_version": shadow.current.version if retrained else model.get("model_version"),
+            "deployed_model": model.get("model_version"),
             "api_url": settings.api_url,
             "days": days,
             "receiving": receiving[0] if receiving else None,
             "thresholds": {"psi": settings.psi_alert, "attribution": settings.attribution_alert},
+            "shadow": None if shadow is None else {"trained_on": shadow.trained_on},
         }
 
     @app.get("/api/alerts")
@@ -193,8 +223,10 @@ def create_app(settings=None, client=None):
         flow = window.loc[window["flow_id"] == flow_id, features]
         if flow.empty:
             raise HTTPException(404, f"No flow {flow_id} on {day}.")
+        version = str(window.loc[window["flow_id"] == flow_id, "model_version"].iloc[0])
+        explainer = shadow.versions.get(version, client) if shadow is not None else client
         try:
-            contributions = client.contributions(flow).iloc[0]
+            contributions = explainer.contributions(flow).iloc[0]
         except IdsApiError as error:
             raise HTTPException(503, str(error)) from error
         top = contributions.nlargest(3)

@@ -18,6 +18,14 @@ class Settings:
     # Labelled days for retraining: a folder, or gs://bucket/path
     feedback_uri: str = field(default_factory=lambda: _env("SOC_FEEDBACK_URI", "data/feedback"))
 
+    # Model used by the console: deployed (the IDS API only), on_alert (a Random Forest
+    # retrained the night after each drift alert replaces it), retrained (retrained every
+    # night) or compare (the deployed model, with the one retrained every night next to it).
+    # Base data of the retraining = training data of the deployed model,
+    # e.g. ../mlops-project-2026/data/prepared
+    mode: str = field(default_factory=lambda: _env("SOC_MODE", "deployed"))
+    shadow_base: str = field(default_factory=lambda: _env("SOC_SHADOW_BASE", ""))
+
     batch_size: int = 1000          # flows per /predict request to the IDS
     explain_sample: int = 400       # flows explained per window (attribution drift)
     psi_alert: float = 0.25         # highest feature PSI vs the previous window

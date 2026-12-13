@@ -47,6 +47,7 @@
   <text x="550" y="200" font-size="12.5">alerts + top 3 features</text>
   <text x="550" y="224" font-size="12.5">analyst decisions</text>
   <text x="550" y="248" font-size="12.5">labels, MCC, export</text>
+  <text x="550" y="272" font-size="12.5" fill="#d9661f" font-weight="bold">retrains after a drift alert</text>
   <text x="550" y="300" fill="#555" font-size="12">web page + API</text>
   <text x="550" y="318" fill="#555" font-size="12">port 8501</text>
 
@@ -72,5 +73,5 @@
   <!-- Labels back -->
   <path d="M625 334 V410 H135 V340" fill="none" stroke="#d9661f" stroke-width="2" stroke-dasharray="7 5" marker-end="url(#o)"/>
   <text x="380" y="402" text-anchor="middle" fill="#d9661f" font-size="13.5">soc export: labelled days, copied to the ML repository (manual step)</text>
-  <text x="480" y="448" text-anchor="middle" fill="#555" font-size="12.5">The repositories only share the HTTP API and the feedback folder. The console never loads the model; only the simulator knows the ground truth.</text>
+  <text x="480" y="448" text-anchor="middle" fill="#555" font-size="12.5">The repositories only share the HTTP API and the feedback folder. Only the simulator knows the ground truth.</text>
 </svg>

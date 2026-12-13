@@ -13,7 +13,7 @@ class Inbox:
     def __init__(self):
         self.open = {}
 
-    def receive(self, client, day, flows: pd.DataFrame, features, batch_size):
+    def receive(self, client, day, flows: pd.DataFrame, features, batch_size, shadow=None):
         """Forward a batch to /predict and keep it with the prediction."""
         missing = sorted(set(features) - set(flows.columns))
         if missing:
@@ -23,6 +23,9 @@ class Inbox:
         predictions = client.predict(flows[features], batch_size=batch_size)
         keep = [c for c in ("flow_id", "ts") if c in flows.columns]
         batch = flows[keep + features].join(predictions)
+        shadow_prediction = shadow.predict(batch[features]) if shadow else None
+        if shadow_prediction is not None:
+            batch["shadow_class"], batch["shadow_probability"] = shadow_prediction
         self.open.setdefault(day, []).append(batch)
         return batch
 

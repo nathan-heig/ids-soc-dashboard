@@ -42,6 +42,7 @@ button.primary { background: var(--blue); border-color: var(--blue); color: #fff
 .card .f { white-space: nowrap; font-size: 22px; font-weight: 700; color: var(--navy); margin-top: auto; }
 .card .f small { font-size: 11.5px; font-weight: 400; color: var(--muted); margin-left: 3px; }
 .card .s { font-size: 12.5px; color: var(--green); }
+.card .r { font-size: 12px; color: var(--green); font-weight: 600; }
 .card .m { font-size: 12px; color: var(--muted); }
 .card.done { background: #fff; }
 .card.alert .s { color: var(--orange); font-weight: 700; }
@@ -53,6 +54,7 @@ button.primary { background: var(--blue); border-color: var(--blue); color: #fff
 .story { margin: 16px 0 6px; border-radius: 12px; padding: 14px 18px; background: var(--blue-soft); color: var(--navy); font-size: 16.5px; line-height: 1.55; }
 .story.alert { background: var(--orange-soft); }
 .story b.o { color: var(--orange); }
+.story b.g { color: var(--green); }
 
 .tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--line); margin-top: 22px; }
 .tabs button { border: 0; border-bottom: 3px solid transparent; border-radius: 0; padding: 10px 16px; color: var(--muted); font-weight: 600; background: none; }
@@ -136,8 +138,8 @@ select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid
     <div class="charts">
       <div class="chart"><h3>Did the traffic change?</h3><p>Highest PSI of a feature, vs the day before. Above the dashed line: drift alert.</p><svg id="c-psi"></svg></div>
       <div class="chart"><h3>Did what the model looks at change?</h3><p>Attribution drift (SHAP), vs the day before. Above the dashed line: drift alert.</p><svg id="c-attr"></svg></div>
-      <div class="chart"><h3>How much does the model flag?</h3><p>Share of the flows of the day flagged as attacks (%).</p><svg id="c-flag"></svg></div>
-      <div class="chart"><h3>Was it right?</h3><p>MCC of the day, known once its labels arrive (one day later).</p><svg id="c-mcc"></svg></div>
+      <div class="chart"><h3>How much does the model flag?</h3><p>Share of the flows of the day flagged as attacks (%), deployed model vs a challenger retrained each night.</p><svg id="c-flag"></svg></div>
+      <div class="chart"><h3>Was it right?</h3><p>MCC of the day, once its labels arrive (one day later): deployed model vs retrained each night.</p><svg id="c-mcc"></svg></div>
     </div>
     <p class="hint">No label is needed for the first three charts; the MCC needs the labels of the day.</p>
   </section>
@@ -157,7 +159,7 @@ select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid
       <div class="step"><b>2. Export</b><br>One Parquet file per labelled day, for the ML repository (<code>data/feedback/</code>).</div>
       <div class="step"><b>3. Retrain</b><br>In mlops-project-2026: <code>make retrain</code> and a pull request. The new model replaces the deployed one only if it beats it.</div>
     </div>
-    <div class="tablebox" style="max-height:none"><table><thead><tr><th>Labelled day</th><th>Attacks</th><th>MCC</th><th>Recall</th><th>False positives</th></tr></thead><tbody id="labelled"></tbody></table></div>
+    <div class="tablebox" style="max-height:none"><table><thead><tr><th>Labelled day</th><th>Attacks</th><th>MCC</th><th>MCC retrained</th><th>Recall</th><th>False positives</th></tr></thead><tbody id="labelled"></tbody></table></div>
     <p><button class="primary" id="export">Export labelled days</button><span class="msg" id="export-msg"></span></p>
   </section>
 </main>
@@ -198,7 +200,9 @@ async function refresh() {
     state = await api('/api/state');
     $('banner').style.display = 'none';
     const pill = $('api'); pill.classList.remove('down');
-    pill.lastElementChild.replaceChildren('API up: ', el('b', {}, state.model || '?'), ' ', el('code', {}, state.model_version || ''));
+    const retrainedOn = (state.model_version || '').split('retrained-')[1];
+    pill.lastElementChild.replaceChildren(retrainedOn ? 'Model: ' : 'API up: ', el('b', {}, state.model || '?'), ' ',
+      retrainedOn ? el('code', {}, `labels up to ${short(retrainedOn)} · ${state.retrains} retraining(s)`) : el('code', {}, state.model_version || ''));
   } catch (err) {
     state = null;
     $('api').classList.add('down'); $('api').lastElementChild.textContent = 'API down';
@@ -233,8 +237,9 @@ function renderTimeline() {
       el('div', { class: 'd' }, short(d.day)),
       el('div', { class: 'a' + (d.labelled ? '' : ' none') }, attacks),
       el('div', { class: 'f' }, pct(d.flagged_pct), el('small', {}, 'flagged')),
+      el('div', { class: 'r' }, d.shadow_flagged_pct != null ? `retrained: ${pct(d.shadow_flagged_pct)}` : ''),
       el('div', { class: 's' }, d.drift_alert ? '⚠ drift alert' : 'no drift'),
-      el('div', { class: 'm' }, d.labelled ? `MCC ${f2(d.mcc)}` : ''));
+      el('div', { class: 'm' }, d.labelled ? `MCC ${f2(d.mcc)}` + (d.shadow_mcc != null ? ` · retr. ${f2(d.shadow_mcc)}` : '') : ''));
   });
   if (state.receiving) cards.push(el('div', { class: 'card running' },
     el('div', { class: 'd' }, short(state.receiving.day)), el('div', { class: 'a none' }, 'receiving…'),
@@ -252,12 +257,15 @@ function renderStory() {
     return;
   }
   const d = replayed[replayed.length - 1];
-  const parts = [el('b', {}, short(d.day)), `: ${(d.flows || 0).toLocaleString('en')} flows received. The model flagged `, el('b', {}, pct(d.flagged_pct, 1)), '. '];
+  const parts = [el('b', {}, short(d.day)), `: ${(d.flows || 0).toLocaleString('en')} flows received. ${state.mode === 'compare' ? 'The deployed model' : 'The model'} flagged `, el('b', {}, pct(d.flagged_pct, 1))];
+  if (d.shadow_flagged_pct != null) parts.push(', the challenger retrained each night ', el('b', { class: 'g' }, pct(d.shadow_flagged_pct, 1)));
+  parts.push('. ');
   if (d.drift_alert) {
     const why = [];
     if (d.psi_alert) why.push(`PSI ${f2(d.psi)} on ${d.psi_feature}`);
     if (d.attribution_alert) why.push(`attribution drift ${f2(d.attribution)}`);
-    parts.push(el('b', { class: 'o' }, 'Drift alert'), `: ${why.join(' and ')} vs ${d.compared_with}, the traffic changed for the model. `);
+    parts.push(el('b', { class: 'o' }, 'Drift alert'), `: ${why.join(' and ')} vs ${d.compared_with}, the traffic changed for the model`,
+      state.mode === 'on_alert' ? el('b', {}, ', so it is retrained tonight with the labels. ') : '. ');
   } else {
     parts.push(`No drift alert: the traffic looks like ${d.compared_with}. `);
   }
@@ -265,7 +273,15 @@ function renderStory() {
   if (labelled.length) {
     const l = labelled[labelled.length - 1];
     const what = l.attacks && l.attacks.length ? `it was ${l.attacks.join(', ')} (${pct(l.attack_pct, 1)} of the flows)` : 'no attack that day';
-    parts.push(`Labels of ${short(l.day)} arrived: ${what}; MCC `, el('b', {}, l.mcc == null ? 'not defined' : f2(l.mcc)), '.');
+    parts.push(`Labels of ${short(l.day)} arrived: ${what}; MCC `, el('b', {}, l.mcc == null ? 'not defined' : f2(l.mcc)));
+    if (l.shadow_mcc != null) parts.push(' (retrained each night: ', el('b', { class: 'g' }, f2(l.shadow_mcc)), ')');
+    parts.push('.');
+    const both = labelled.filter(x => x.mcc != null);
+    if (state.mode === 'compare' && both.length) {
+      const mean = a => a.reduce((t, v) => t + v, 0) / a.length;
+      parts.push(el('br'), 'Mean MCC so far: deployed ', el('b', {}, f2(mean(both.map(x => x.mcc)))),
+        ' · retrained each night ', el('b', { class: 'g' }, f2(mean(both.map(x => x.shadow_mcc ?? x.mcc)))), '.');
+    }
   }
   box.className = 'story' + (d.drift_alert ? ' alert' : '');
   box.replaceChildren(...parts);
@@ -284,7 +300,8 @@ function chart(svg, key, threshold, opts = {}) {
   svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
   const days = state.days;
   const pts = days.map((d, i) => ({ i, d, v: d[key] })).filter(p => p.v != null);
-  const vals = pts.map(p => p.v).concat(threshold != null ? [threshold] : []);
+  const pts2 = opts.key2 ? days.map((d, i) => ({ i, d, v: d[opts.key2] })).filter(p => p.v != null) : [];
+  const vals = pts.map(p => p.v).concat(pts2.map(p => p.v), threshold != null ? [threshold] : []);
   let lo = Math.min(0, ...vals), hi = Math.max(opts.min || 0, ...vals);
   if (hi === lo) hi = lo + 1;
   hi += (hi - lo) * 0.08;
@@ -307,6 +324,16 @@ function chart(svg, key, threshold, opts = {}) {
     c.append(s('title', {}, `${short(p.d.day)}: ${p.v.toFixed(3)}`));
     kids.push(c);
   }
+  if (pts2.length) {
+    kids.push(s('polyline', { points: pts2.map(p => `${x(p.i)},${y(p.v)}`).join(' '), fill: 'none', stroke: '#1b9e6e', 'stroke-width': 1.6, 'stroke-dasharray': '5 3' }));
+    for (const p of pts2) {
+      const c = s('circle', { cx: x(p.i), cy: y(p.v), r: 5, fill: '#1b9e6e' });
+      c.append(s('title', {}, `${short(p.d.day)}, retrained each night: ${p.v.toFixed(3)}`));
+      kids.push(c);
+    }
+    kids.push(s('circle', { cx: W - R - 196, cy: 12, r: 5, fill: '#2a78d6' }), s('text', { x: W - R - 188, y: 16, 'font-size': 11, fill: '#5e6b7d' }, 'deployed'));
+    kids.push(s('circle', { cx: W - R - 126, cy: 12, r: 5, fill: '#1b9e6e' }), s('text', { x: W - R - 118, y: 16, 'font-size': 11, fill: '#5e6b7d' }, 'retrained each night'));
+  }
   if (!pts.length) kids.push(s('text', { x: W / 2, y: H / 2, 'text-anchor': 'middle', 'font-size': 13, fill: '#8a94a6' }, opts.empty || 'Appears once a day is received'));
   svg.replaceChildren(...kids);
 }
@@ -314,8 +341,8 @@ function renderCharts() {
   if (!state) return;
   chart($('c-psi'), 'psi', state.thresholds.psi);
   chart($('c-attr'), 'attribution', state.thresholds.attribution);
-  chart($('c-flag'), 'flagged_pct', null, { min: 10 });
-  chart($('c-mcc'), 'mcc', null, { empty: 'Appears once a day is labelled (one day later)' });
+  chart($('c-flag'), 'flagged_pct', null, { min: 10, key2: 'shadow_flagged_pct' });
+  chart($('c-mcc'), 'mcc', null, { key2: 'shadow_mcc', empty: 'Appears once a day is labelled (one day later)' });
 }
 addEventListener('resize', renderCharts);
 
@@ -372,9 +399,9 @@ $('alert-day').onchange = e => { alertDay = e.target.value; selected = null; $('
 function renderLabelled() {
   const rows = state.days.filter(d => d.labelled);
   $('labelled').replaceChildren(...(rows.length ? rows.map(d => el('tr', {},
-    el('td', {}, short(d.day)), el('td', {}, (d.attacks || []).join(', ') || 'none'), el('td', {}, f2(d.mcc)),
+    el('td', {}, short(d.day)), el('td', {}, (d.attacks || []).join(', ') || 'none'), el('td', {}, f2(d.mcc)), el('td', {}, f2(d.shadow_mcc)),
     el('td', {}, d.recall == null ? '–' : pct(100 * d.recall)), el('td', {}, pct(d.false_positive_pct, 1))))
-    : [el('tr', {}, el('td', { colspan: 5, class: 'hint' }, 'No labelled day yet: labels arrive one day after the traffic.'))]));
+    : [el('tr', {}, el('td', { colspan: 6, class: 'hint' }, 'No labelled day yet: labels arrive one day after the traffic.'))]));
   $('export').disabled = !rows.length;
 }
 $('export').onclick = async () => {

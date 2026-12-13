@@ -56,6 +56,8 @@ def label_day(store, day, labels: pd.DataFrame):
     store.save_labels(day, labels)
     window, y, families = day_labels(store, day)
     result = scores(y, window["predicted_class"].to_numpy())
+    if "shadow_class" in window and window["shadow_class"].notna().all():
+        result["shadow"] = scores(y, window["shadow_class"].astype(int).to_numpy())
     attacks = pd.Series(families[y == 1]).value_counts()
     result["attacks"] = [str(f) for f in attacks.index[:2]]
     store.save_monitoring(day, {"labels": result})

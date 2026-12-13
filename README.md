@@ -45,6 +45,18 @@ The simulator page starts playing on its own: a day every few seconds. On the co
 charts grow, a drift alert pops up when a threshold is passed, and the labels of each day arrive the next day.
 **❚❚ Pause** on the simulator stops it, to open the Alerts tab of the console and show why a flow was flagged.
 
+The model the console uses depends on `MODE` (`SOC_MODE`):
+
+| `make demo MODE=…` | |
+|---|---|
+| `retrained` (default) | from day two, a Random Forest **retrained each night** on the labels replaces the deployed model: alerts, SHAP explanations and drift all come from it |
+| `deployed` | the IDS API only, never retrained |
+| `compare` | the deployed model, with the retrained one next to it (green in the cards and charts) |
+
+The retrained model is the Random Forest of the ML repository (same settings), retrained on its training data
+(`SOC_SHADOW_BASE`, set by `make demo`) and the days labelled so far. In production, retraining goes through the ML
+repository (challenger vs champion gate, then deployment).
+
 ## Run it by hand
 
 Python 3.12, and a running IDS API (`IDS_API_URL`): the Cloud Run URL, or a local one started in mlops-project-2026
@@ -82,6 +94,8 @@ the drift alerts, it does not start a retraining.
 | `IDS_API_URL` | `http://localhost:3000` | IDS API (console) |
 | `SOC_STATE_DIR` | `data/state` | received days, labels, decisions, monitoring (SQLite + Parquet) |
 | `SOC_FEEDBACK_URI` | `data/feedback` | where `soc export` writes (folder or `gs://`) |
+| `SOC_MODE` | `deployed` | `deployed`, `retrained` or `compare` (`make demo`: `retrained`) |
+| `SOC_SHADOW_BASE` | | training data of the deployed model, for the retraining |
 | `SOC_URL` | `http://localhost:8501` | console the simulator sends to |
 | `SIM_TRAFFIC` | `data/traffic.parquet` | traffic the simulator plays |
 

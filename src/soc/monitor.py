@@ -56,6 +56,9 @@ def monitor_day(client, store, day, reference, features, settings):
         attribution, psi = (result["attribution_drift_vs_previous"],
                             result["psi_vs_previous"])
 
+    if "shadow_class" in window and window["shadow_class"].notna().all():
+        result["shadow_flagged_%"] = float(100 * window["shadow_class"].mean())
+
     result["drift_alert"] = bool(
         attribution > settings.attribution_alert or psi > settings.psi_alert)
     store.save_monitoring(day, result)

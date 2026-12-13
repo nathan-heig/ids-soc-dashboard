@@ -2,9 +2,9 @@
 network sensor would, then the labels of the day before.
 
 For each day:
+    POST {console}/api/labels          labels of the day before (the night)
     POST {console}/api/flows           the flows, in batches (no ground truth)
     POST {console}/api/days/{day}/close
-    POST {console}/api/labels          labels of the day before (label_delay days)
 """
 
 import collections
@@ -67,6 +67,7 @@ class Player:
         return remaining[0] if remaining else None
 
     def send_day(self, day):
+        self.send_labels()        # the night: labels of the day before, then the new day
         flows = self.traffic[self.traffic["day"] == day]
         columns = [c for c in flows.columns if c not in TRUTH]
         with self.lock:
@@ -87,12 +88,12 @@ class Player:
         drift = "drift alert" if result.get("drift_alert") else "no drift"
         flagged = result.get("flagged_pct") or 0
         self.say(f"{day}: day closed, the model flagged {flagged:.0f} %, {drift}")
-        self.send_labels()
 
-    def send_labels(self):
-        """Labels of the days sent at least label_delay days ago."""
+    def send_labels(self, final=False):
+        """Labels of the days sent at least label_delay days ago (called each night,
+        before the next day; final: also the last days, after the end)."""
         for i, day in enumerate(self.sent):
-            if day in self.labels_sent or i + self.label_delay >= len(self.sent):
+            if day in self.labels_sent or (not final and i + self.label_delay > len(self.sent)):
                 continue
             flows = self.traffic[self.traffic["day"] == day]
             labels = pd.DataFrame({
@@ -117,6 +118,7 @@ class Player:
                 if self.playing and self.next_day() is not None:
                     time.sleep(SPEEDS[self.speed])
             if self.next_day() is None:
+                self.send_labels(final=True)
                 self.say("Every day has been sent.")
         except ConsoleError as error:
             self.say(str(error))
@@ -149,6 +151,8 @@ class Player:
     def _send_one(self, day):
         try:
             self.send_day(day)
+            if self.next_day() is None:
+                self.send_labels(final=True)
         except ConsoleError as error:
             self.say(str(error))
             with self.lock:
@@ -174,3 +178,5 @@ class Player:
                 break
             self.send_day(day)
             print(self.log[0] if self.log else day)
+        if self.next_day() is None:
+            self.send_labels(final=True)
