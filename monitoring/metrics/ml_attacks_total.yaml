@@ -1,0 +1,13 @@
+description: Total number of network flows classified as attacks by the ML model.
+filter: 'resource.type="cloud_run_revision"
+
+  resource.labels.service_name="ids-api"
+
+  jsonPayload.event="ml_prediction"
+
+  jsonPayload.predicted_class=1'
+metricDescriptor:
+  metricKind: DELTA
+  unit: '1'
+  valueType: INT64
+name: ml_attacks_total

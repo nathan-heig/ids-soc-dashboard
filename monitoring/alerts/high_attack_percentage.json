@@ -1,0 +1,15 @@
+{
+  "displayName": "IDS - High Predicted Attack Percentage",
+  "combiner": "OR",
+  "enabled": true,
+  "conditions": [
+    {
+      "displayName": "IDS - High Predicted Attack Percentage",
+      "conditionPrometheusQueryLanguage": {
+        "query": "(100 * (sum(rate(logging_googleapis_com:user_ml_attacks_total{monitored_resource=\"cloud_run_revision\",service_name=\"ids-api\"}[5m])) or vector(0)) / sum(rate(logging_googleapis_com:user_ml_predictions_total{monitored_resource=\"cloud_run_revision\",service_name=\"ids-api\"}[5m])) > 50) and (sum(rate(logging_googleapis_com:user_ml_predictions_total{monitored_resource=\"cloud_run_revision\",service_name=\"ids-api\"}[5m])) > 0)",
+        "duration": "300s",
+        "evaluationInterval": "60s"
+      }
+    }
+  ]
+}

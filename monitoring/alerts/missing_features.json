@@ -1,0 +1,25 @@
+{
+  "displayName": "IDS - Missing Input Features",
+  "combiner": "OR",
+  "enabled": true,
+  "conditions": [
+    {
+      "displayName": "IDS - Missing Input Features",
+      "conditionThreshold": {
+        "filter": "metric.type=\"logging.googleapis.com/user/ml_missing_features\" AND resource.type=\"cloud_run_revision\" AND resource.labels.service_name=\"ids-api\"",
+        "aggregations": [
+          {
+            "alignmentPeriod": "60s",
+            "perSeriesAligner": "ALIGN_PERCENTILE_99"
+          }
+        ],
+        "comparison": "COMPARISON_GT",
+        "thresholdValue": 0.5,
+        "duration": "60s",
+        "trigger": {
+          "count": 1
+        }
+      }
+    }
+  ]
+}
