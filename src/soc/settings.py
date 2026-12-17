@@ -25,6 +25,11 @@ class Settings:
     # e.g. ../mlops-project-2026/data/prepared
     mode: str = field(default_factory=lambda: _env("SOC_MODE", "deployed"))
     shadow_base: str = field(default_factory=lambda: _env("SOC_SHADOW_BASE", ""))
+    # Model retrained by the console: random_forest, or a model of the ML repository
+    # (src/models of SOC_ML_DIR, settings from its params.yaml), e.g. semi_autoencoder
+    # (needs torch and captum)
+    shadow_model: str = field(default_factory=lambda: _env("SOC_SHADOW_MODEL", "random_forest"))
+    ml_dir: str = field(default_factory=lambda: _env("SOC_ML_DIR", "../mlops-project-2026"))
 
     batch_size: int = 1000          # flows per /predict request to the IDS
     explain_sample: int = 400       # flows explained per window (attribution drift)

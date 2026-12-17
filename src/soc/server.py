@@ -61,7 +61,8 @@ def create_app(settings=None, client=None):
         raise ValueError(f"SOC_MODE: one of {modes}, not {settings.mode!r}")
     # the retrained model scores the traffic
     replaces = settings.mode in ("on_alert", "retrained")
-    shadow = Shadow(settings.shadow_base) if settings.mode != "deployed" else None
+    shadow = (Shadow(settings.shadow_base, model=settings.shadow_model, ml_dir=settings.ml_dir)
+              if settings.mode != "deployed" else None)
 
     def model_now():
         """The model that scores the traffic: the last retrained one in on_alert and
@@ -184,7 +185,7 @@ def create_app(settings=None, client=None):
         receiving = [{"day": d, "flows": inbox.size(d)} for d in sorted(inbox.open)]
         return {
             "mode": settings.mode,
-            "model": f"Random Forest, retrained {how}" if retrained else model.get("model"),
+            "model": f"{shadow.display_name}, retrained {how}" if retrained else model.get("model"),
             "retrains": shadow.retrains if shadow is not None else 0,
             "model_version": shadow.current.version if retrained else model.get("model_version"),
             "deployed_model": model.get("model_version"),
@@ -230,7 +231,7 @@ def create_app(settings=None, client=None):
         except IdsApiError as error:
             raise HTTPException(503, str(error)) from error
         top = contributions.nlargest(3)
-        return {"flow_id": flow_id, "features": [
+        return {"flow_id": flow_id, "method": getattr(explainer, "method", "SHAP"), "features": [
             {"feature": f, "contribution": float(c), "value": number(flow.iloc[0][f])}
             for f, c in top.items()]}
 

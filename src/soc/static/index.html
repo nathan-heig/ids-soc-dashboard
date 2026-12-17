@@ -137,7 +137,7 @@ select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid
   <section class="panel on" id="drift">
     <div class="charts">
       <div class="chart"><h3>Did the traffic change?</h3><p>Highest PSI of a feature, vs the day before. Above the dashed line: drift alert.</p><svg id="c-psi"></svg></div>
-      <div class="chart"><h3>Did what the model looks at change?</h3><p>Attribution drift (SHAP), vs the day before. Above the dashed line: drift alert.</p><svg id="c-attr"></svg></div>
+      <div class="chart"><h3>Did what the model looks at change?</h3><p>Attribution drift (SHAP or Integrated Gradients), vs the day before. Above the dashed line: drift alert.</p><svg id="c-attr"></svg></div>
       <div class="chart"><h3>How much does the model flag?</h3><p>Share of the flows of the day flagged as attacks (%), deployed model vs a challenger retrained each night.</p><svg id="c-flag"></svg></div>
       <div class="chart"><h3>Was it right?</h3><p>MCC of the day, once its labels arrive (one day later): deployed model vs retrained each night.</p><svg id="c-mcc"></svg></div>
     </div>
@@ -148,7 +148,7 @@ select { font: inherit; padding: 6px 10px; border-radius: 8px; border: 1px solid
     <label class="hint">Day <select id="alert-day"></select></label>
     <div class="kpis" id="kpis"></div>
     <div class="split">
-      <div class="tablebox"><table><thead><tr><th>Flow</th><th>Time</th><th>Attack probability</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
+      <div class="tablebox"><table><thead><tr><th>Flow</th><th>Time</th><th>Attack score</th><th>Status</th></tr></thead><tbody id="rows"></tbody></table></div>
       <div class="detail" id="detail"><p class="hint">Select an alert to see why the IDS flagged it.</p></div>
     </div>
   </section>
@@ -343,6 +343,10 @@ function renderCharts() {
   chart($('c-attr'), 'attribution', state.thresholds.attribution);
   chart($('c-flag'), 'flagged_pct', null, { min: 10, key2: 'shadow_flagged_pct' });
   chart($('c-mcc'), 'mcc', null, { key2: 'shadow_mcc', empty: 'Appears once a day is labelled (one day later)' });
+  // the second series (retrained each night) only exists in compare mode
+  const both = state.mode === 'compare';
+  $('c-flag').previousElementSibling.textContent = 'Share of the flows of the day flagged as attacks (%)' + (both ? ', deployed model vs a challenger retrained each night.' : '.');
+  $('c-mcc').previousElementSibling.textContent = 'MCC of the day, once its labels arrive (one day later)' + (both ? ': deployed model vs retrained each night.' : '.');
 }
 addEventListener('resize', renderCharts);
 
@@ -389,7 +393,7 @@ async function explain(r) {
     const ok = el('button', { class: 'primary' }, '✓ Confirm attack'), no = el('button', {}, '✕ False positive');
     ok.onclick = decide('confirmed'); no.onclick = decide('false_positive');
     box.replaceChildren(el('h3', {}, `Flow ${r.flow_id}`),
-      el('p', { class: 'hint' }, `Attack probability ${r.probability.toFixed(2)} · ${r.status.replace('_', ' ')}. The 3 features that raised its score most (SHAP):`),
+      el('p', { class: 'hint' }, `Attack score ${r.probability.toFixed(2)} · ${r.status.replace('_', ' ')}. The 3 features that raised its score most (${e.method || 'SHAP'}):`),
       grid, el('div', { class: 'row2' }, ok, no));
   } catch (err) { box.replaceChildren(el('p', { class: 'hint' }, err.message)); }
 }

@@ -49,13 +49,16 @@ The model the console uses depends on `MODE` (`SOC_MODE`):
 
 | `make demo MODE=…` | |
 |---|---|
-| `retrained` (default) | from day two, a Random Forest **retrained each night** on the labels replaces the deployed model: alerts, SHAP explanations and drift all come from it |
+| `on_alert` (default) | a model **retrained the night after each drift alert** replaces the deployed model: alerts, explanations and drift all come from it |
+| `retrained` | the same, **retrained each night** on the labels from day two |
 | `deployed` | the IDS API only, never retrained |
 | `compare` | the deployed model, with the retrained one next to it (green in the cards and charts) |
 
-The retrained model is the Random Forest of the ML repository (same settings), retrained on its training data
-(`SOC_SHADOW_BASE`, set by `make demo`) and the days labelled so far. In production, retraining goes through the ML
-repository (challenger vs champion gate, then deployment).
+The retrained model is a model of the ML repository (same code and settings: `make demo SHADOW=…`, `random_forest` by
+default, or `autoencoder` / `semi_autoencoder`, which need torch and captum), retrained on its training data
+(`SOC_SHADOW_BASE`, set by `make demo`) and the days labelled so far; its alerts are explained with TreeSHAP or
+Integrated Gradients. In production, retraining goes through the ML repository (challenger vs champion gate, then
+deployment).
 
 ## Run it by hand
 
@@ -94,7 +97,9 @@ the drift alerts, it does not start a retraining.
 | `IDS_API_URL` | `http://localhost:3000` | IDS API (console) |
 | `SOC_STATE_DIR` | `data/state` | received days, labels, decisions, monitoring (SQLite + Parquet) |
 | `SOC_FEEDBACK_URI` | `data/feedback` | where `soc export` writes (folder or `gs://`) |
-| `SOC_MODE` | `deployed` | `deployed`, `retrained` or `compare` (`make demo`: `retrained`) |
+| `SOC_MODE` | `deployed` | `deployed`, `on_alert`, `retrained` or `compare` (`make demo`: `on_alert`) |
+| `SOC_SHADOW_MODEL` | `random_forest` | model the console retrains (a file of `src/models/` of the ML repository) |
+| `SOC_ML_DIR` | `../mlops-project-2026` | ML repository (its `src/models/` and `params.yaml`) |
 | `SOC_SHADOW_BASE` | | training data of the deployed model, for the retraining |
 | `SOC_URL` | `http://localhost:8501` | console the simulator sends to |
 | `SIM_TRAFFIC` | `data/traffic.parquet` | traffic the simulator plays |
